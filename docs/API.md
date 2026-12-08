@@ -20,3 +20,11 @@
 常见错误使用 `detail` 代码。401 表示需要登录或凭据无效。403 包括来源检查失败、邀请码无效和缺少管理权限。跨账号资源一律返回 404。409 包括分片未完成、任务未就绪和编辑版本冲突。413 包括文件过大和用户存储配额超限。422 包括无效音频参数、无效和弦以及时间冲突。429 由登录、任务、API 或导出限额触发。507 表示服务器剩余空间不足。时长与解码错误出现在后台任务的 `error` 字段。
 
 `DELETE /auth/data` 清除当前账户的全部上传和分析，保留账号与登录。任务处于排队或运行状态时返回 409。
+
+## 视频链接和公开识别
+
+- `POST /video-imports` 接收 `url, mode, smooth, publish`，支持已验证公开平台的单视频网址。返回 202 和抓取 ID。达到全站临时配额时返回 507 `VIDEO_STORAGE_FULL`。
+- `GET /video-imports/{id}` 返回 queued、fetching、ready、failed 或取消状态。资源仅所属用户可读。ready 包含 `analysis_id`，随后轮询分析任务。可用 `DELETE /video-imports/{id}` 取消抓取。
+- `GET /public/recent` 可匿名读取最多 25 条公开识别的元数据。
+- `PATCH /analysis/{id}/visibility` 接收 `{"published": true}` 或 false。只有已完成项目的所有者能更改可见性。
+- `PATCH /admin/limits` 可额外设置 `video_storage_mb`，取值为 0–20000 MiB。省略该字段时沿用现有链接音频配额。

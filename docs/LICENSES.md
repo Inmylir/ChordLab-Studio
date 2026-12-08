@@ -13,3 +13,6 @@
 | GuitarSet | CC BY 4.0。Qingyang Xi 等，`10.5281/zenodo.3371780`。仅用于测试。Git 不包含测试音频和标注归档。[GuitarSet](https://zenodo.org/records/3371780) |
 
 | ChordMini BTC-CL 与 ChordNet 2E1D | 固定 MIT 上游提交 `aa6e3a8d7b017f082fd2aaff9329d5c26af49c03`，原始权重和 ONNX 校验值存于模型 JSON。重新制作的 ONNX 与上游 MIT 声明一同分发。[上游](https://github.com/ptnghia-j/ChordMini) · [许可证副本](../model-configs/ChordMini-LICENSE.txt) |
+
+| DownVid 提取工作流参考 | MIT。根据其音频提取工作流独立实现服务器集成。[DownVid 许可证](https://github.com/Downvid/downvid/blob/main/LICENSE) |
+| yt-dlp / yt-dlp-ejs | 使用官方 PyPI 分发，分别固定为 2026.12.6 与 0.9.0。yt-dlp wheel 采用 Unlicense。EJS 使用 Unlicense、MIT、ISC。[yt-dlp](https://pypi.org/project/yt-dlp/2026.12.6/) · [EJS](https://pypi.org/project/yt-dlp-ejs/0.9.0/) |

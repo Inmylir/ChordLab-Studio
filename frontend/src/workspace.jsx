@@ -68,6 +68,9 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
   },[track,noteEd.items]);
   const synth=useMemo(()=>[...notes].sort((a,b)=>a.start-b.start),[notes]);
   const playback=useTransport(audio,duration,synth,speed,notify);
+  useEffect(() => {
+    if (job?.video_source?.expired && synth.length && playback.source === 'audio') playback.changeSource('midi');
+  }, [job?.video_source?.expired, synth.length]);
   const {time,playing,loop,seek,toggle}=playback;
   const index=chordSelection ?? chords.findIndex(c=>positionOf(time,c));
   const chord=chords[index], note=noteEd.items[noteSelection];
@@ -174,6 +177,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
       <button className="primary" onClick={()=>setExporting(!exporting)}><Download size={16}/>{t('导出','Export')}<ChevronDown size={14}/></button></div></div>
     {shortcuts&&<div className="help-strip"><kbd>Space</kbd>{t('播放 / 暂停','Play / pause')} · <kbd>← →</kbd>{t('跳转 2 秒','Seek 2 sec')} · <kbd>Shift</kbd>{t('拖选波形区间循环','Drag on waveform to loop')}</div>}
     {exporting&&<ExportBar {...{jobId,t,notify}}/>}
+    {job.video_source?.expired && <p className="help-strip">{t('原音频暂存已清理，仍可查看和导出分析。','The temporary source audio expired. Analysis and exports are available.')}</p>}
     <div className="desk">
       <aside className="rail panel"><h2><FileAudio size={16}/>{t('项目信息','Project info')}</h2>
         <dl>{[[t('调性','Key'),spelling(job.key?.name,enharmonic)],['Camelot',job.key?.camelot],
@@ -183,7 +187,13 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
         <ul className="track-list"><li><Waves size={14}/>{t('原曲波形','Audio waveform')}</li><li><Grid2X2 size={14}/>{t('和弦 / 调性','Chords / key')}</li>
           <li><Music2 size={14}/>MIDI · {noteEd.items.length}</li></ul>
         <p className="rail-hint">{job.models.chord}</p>
-        {job.midi_state!=='completed'&&<button className="secondary" onClick={()=>jobAction('transcribe')}>{t('运行 MIDI 转录','Transcribe MIDI')}</button>}
+        <button className="secondary" onClick={async () => {
+          try {
+            const settings = await api(path+'/visibility','PATCH',{published:!job.published});
+            setJob(old => ({...old,...settings}));
+          } catch (error) {notify(error);}
+        }}>{job.published ? t('从最近识别移除','Remove from public list') : t('公开识别摘要','Publish analysis summary')}</button>
+        {job.midi_state!=='completed'&&!job.video_source?.expired&&<button className="secondary" onClick={()=>jobAction('transcribe')}>{t('运行 MIDI 转录','Transcribe MIDI')}</button>}
       </aside>
       <section className="center-desk">
         <section className="panel timeline-panel"><div className="strip"><h2><Waves size={16}/>{t('音频时间轴','Audio timeline')}</h2>
@@ -223,7 +233,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
     {hover&&<div className="chord-tooltip" style={{left:Math.min(window.innerWidth-205,hover.x+12),top:Math.min(window.innerHeight-75,hover.y+14)}}>
       <strong>{spelling(hover.chord.chord,enharmonic)}</strong> · {stamp(hover.chord.start,2)}–{stamp(hover.chord.end,2)}
       <small>{hover.chord.notes?.map(n=>spelling(n,enharmonic)).join(' · ')} {hover.chord.confidence==null?'':' / '+hover.chord.confidence.toFixed(2)}</small></div>}
-    <Transport {...{audio,path,playback,duration,chord,t}} hasNotes={notes.length>0}
+    <Transport {...{audio,path,playback,duration,chord,t}} hasNotes={notes.length>0} audioExpired={job.video_source?.expired}
       scrub={value=>{seek(value);if(follow)pan(value-span*.25);setChord(null);}}/>
   </main>;
 }

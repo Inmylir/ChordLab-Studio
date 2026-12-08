@@ -18,15 +18,18 @@ from sqlalchemy.orm import Session
 
 from .auth import COOKIE, PASSWORDS, USERNAME, admin, current, db_session, digest, fail, login, rate, request_identity, verify_login
 from .contracts import Analyze, ChordRevision, Credentials, ExportRequest, NoteRevision, Options, Registration
-from .db import (Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, Invite,
+from .db import (Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, Invite, MediaImport, PublishedTrack,
                  Job, Login, MB, PARALLEL_PER_USER, PUBLIC_ORIGIN, ROOT, Result, Revision, Setting, Upload, User,
                  engine, initialize, limit_value, lock_owner, low_disk, uid)
+from .media import fetch_endpoint, media_lock, quota_bytes, storage_used
+from .media_api import router as media_router
+from .media_policy import RESERVE_BYTES, clean_title
 from .uploads import owned_upload
 from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.1.5"
+VERSION = "0.2.1"
 ANALYSIS_REVISION = "0.1.4"
 
 
@@ -168,6 +171,8 @@ def enqueue(db, owner, audio_id, filename, size, options, fingerprint, reuse=Tru
         active = db.scalar(jobs.where(Job.state.in_(ACTIVE)))
         if active and not active.cancel:
             return public_job(active)
+    if not (ROOT / "audio" / audio_id).is_file():
+        fail(410, "VIDEO_AUDIO_EXPIRED")
     active_count = db.scalar(select(func.count()).select_from(Job).where(Job.owner == owner, Job.state.in_(ACTIVE)))
     if active_count >= PARALLEL_PER_USER:
         fail(429, "QUEUE_LIMIT")
@@ -242,7 +247,32 @@ def analysis(job_id: str, user=Depends(current), db=Depends(db_session)):
     if job.state == "complete":
         fields = ("duration", "key", "keys", "rhythm", "structure", "models", "confidence", "midi_state", "warnings")
         summary.update(result_fields(db, job, *fields))
+        summary["published"] = db.get(PublishedTrack, job.id) is not None
+        source = db.scalar(select(MediaImport).where(MediaImport.audio_id == job.audio_id))
+        summary["video_source"] = ({"provider": source.provider, "url": source.url,
+                                    "expires": source.expires, "expired": source.expired} if source else None)
     return summary
+
+
+class VisibilityUpdate(BaseModel):
+    published: bool
+
+
+@api.patch("/analysis/{job_id}/visibility")
+def visibility(job_id: str, body: VisibilityUpdate, user=Depends(current), db=Depends(db_session)):
+    lock_owner(db, user.id)
+    job = owned_job(db, job_id, user)
+    if job.state != "complete":
+        fail(409, "ANALYSIS_NOT_READY")
+    track = db.get(PublishedTrack, job.id)
+    if body.published and not track:
+        source = db.scalar(select(MediaImport).where(MediaImport.audio_id == job.audio_id))
+        db.add(PublishedTrack(job_id=job.id, title=clean_title(Path(job.filename).stem, "Music"),
+                              provider=source.provider if source else "upload", url=source.url if source else None))
+    if not body.published and track:
+        db.delete(track)
+    db.commit()
+    return {"published": body.published}
 
 
 @api.get("/analysis/{job_id}/audio")
@@ -253,7 +283,8 @@ def audio(job_id: str, user=Depends(current), db=Depends(db_session)):
         fail(409, "ANALYSIS_NOT_READY")
     path = ROOT / "playback" / f"{job.audio_id}.m4a"
     if not path.is_file():
-        fail(404, "AUDIO_NOT_FOUND")
+        expired = db.scalar(select(MediaImport.id).where(MediaImport.audio_id == job.audio_id, MediaImport.expired.is_(True)).limit(1))
+        fail(404, "VIDEO_AUDIO_EXPIRED" if expired else "AUDIO_NOT_FOUND")
     return FileResponse(path, media_type="audio/mp4")
 
 
@@ -430,7 +461,9 @@ def delete_job(job_id: str, user=Depends(current), db=Depends(db_session)):
 
 @api.delete("/auth/data", status_code=204)
 def delete_all_data(user=Depends(current), db=Depends(db_session)):
+    media_lock(db)
     lock_owner(db, user.id)
+    db.execute(delete(MediaImport).where(MediaImport.owner == user.id))
     jobs = list(db.scalars(select(Job).where(Job.owner == user.id)))
     if any(job.state in ACTIVE for job in jobs):
         fail(409, "JOB_ACTIVE")
@@ -491,7 +524,9 @@ def capabilities(db=Depends(db_session)):
     return {"max_bytes": limit_value(db, "upload_bytes", DEFAULT_MAX_BYTES),
             "max_seconds": limit_value(db, "duration", DEFAULT_MAX_SECONDS), "chunk_bytes": CHUNK,
             "modes": ["quick", "standard", "high"], "chord_engine": chord_engine, "chord_engines": engines,
-            "midi": "basic-pitch-0.4.0-icassp2022-onnx", "separation": False}
+            "midi": "basic-pitch-0.4.0-icassp2022-onnx", "separation": False,
+            "video_import": bool(fetch_endpoint()), "video_storage_bytes": quota_bytes(db),
+            "video_storage_full": bool(fetch_endpoint()) and storage_used(db) + RESERVE_BYTES > quota_bytes(db)}
 
 
 @api.post("/admin/invites", status_code=201)
@@ -511,11 +546,14 @@ class Limits(BaseModel):
     max_mb: int = Field(ge=1, le=2000)
     max_seconds: int = Field(ge=1, le=3600)
     quota_mb: int = Field(ge=1, le=20000)
+    video_storage_mb: int | None = Field(default=None, ge=0, le=20000)
 
 
 @api.patch("/admin/limits")
 def set_limits(body: Limits, user=Depends(admin), db=Depends(db_session)):
     values = {"upload_bytes": body.max_mb * MB, "duration": body.max_seconds, "quota_bytes": body.quota_mb * MB}
+    if body.video_storage_mb is not None:
+        values["video_storage_bytes"] = body.video_storage_mb * MB
     for key, value in values.items():
         db.merge(Setting(name=key, value=value))
     db.commit()
@@ -523,4 +561,5 @@ def set_limits(body: Limits, user=Depends(admin), db=Depends(db_session)):
 
 
 api.include_router(upload_router)
+api.include_router(media_router)
 app.include_router(api)

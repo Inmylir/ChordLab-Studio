@@ -43,3 +43,7 @@ python scripts/export_chordmini_onnx.py /path/to/ChordMini model-configs --int8
 ```
 
 转换脚本验证上游提交、检查点 SHA-256 和 FP32 数值，再输出 FP32、INT8 两套文件。生产运行时只需挂载对应的 JSON 和 ONNX 文件。标准模式在 BTC 与 BTC-CL INT8 均可用时自动融合推理。工作台仍可指定单独使用时序 BTC，或选择其他已安装的候选引擎。
+
+## 从视频链接分析
+
+工作台支持粘贴公开的 YouTube、哔哩哔哩、Wikimedia Commons 和 Blender Video 链接。链接导入限登录用户使用，公开最近识别列表可直接浏览。暂存上限、到期和支持范围见[视频链接手册](docs/VIDEO.md)。

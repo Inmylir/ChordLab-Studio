@@ -30,6 +30,12 @@ def initialize():
         with engine.connect() as conn:
             conn.exec_driver_sql("PRAGMA journal_mode=WAL")
     Base.metadata.create_all(engine)
+    if engine.dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    with engine.begin() as conn:
+        conn.execute(insert(Setting).values(name="video_import_lock", value=1).on_conflict_do_nothing())
 
 
 if URL.startswith("sqlite"):
@@ -127,6 +133,34 @@ class Revision(Base):
     sequence: Mapped[int] = mapped_column(Integer)
     payload: Mapped[list | None] = mapped_column(JSON)
     created: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class MediaImport(Base):
+    __tablename__ = "video_imports"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    owner: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(String(1024))
+    provider: Mapped[str] = mapped_column(String(20))
+    state: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    options: Mapped[dict] = mapped_column(JSON)
+    publish: Mapped[bool] = mapped_column(Boolean, default=True)
+    lease: Mapped[str | None] = mapped_column(String(32))
+    attempt: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(String(48))
+    audio_id: Mapped[str | None] = mapped_column(ForeignKey("audio_files.id", ondelete="SET NULL"), index=True)
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("analysis_jobs.id", ondelete="SET NULL"), unique=True)
+    created: Mapped[float] = mapped_column(Float, default=time.time)
+    updated: Mapped[float] = mapped_column(Float, default=time.time)
+    expires: Mapped[float | None] = mapped_column(Float, index=True)
+    expired: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PublishedTrack(Base):
+    __tablename__ = "public_tracks"
+    job_id: Mapped[str] = mapped_column(ForeignKey("analysis_jobs.id", ondelete="CASCADE"), primary_key=True)
+    title: Mapped[str] = mapped_column(String(140))
+    provider: Mapped[str] = mapped_column(String(20))
+    url: Mapped[str | None] = mapped_column(String(1024))
 
 
 class Export(Base):

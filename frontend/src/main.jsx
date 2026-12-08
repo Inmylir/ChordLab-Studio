@@ -4,6 +4,7 @@ import {Activity, AudioLines, ChevronRight, CircleHelp, Clock3, CloudUpload, Fil
         History, Layers3, LayoutGrid, LogOut, Plus, Radio, Settings2, ShieldCheck, SlidersHorizontal, Zap} from 'lucide-react';
 import {api, download, uploadFile} from './api';
 import {Workspace} from './workspace';
+import {RecentMusic, VideoImportForm, VideoImportStatus} from './video';
 import './styles.css';
 
 const stages = {
@@ -20,6 +21,7 @@ const messages = {
   AUDIO_FORMAT_INVALID: ['文件内容与所选音频格式不符。', 'The file contents do not match this audio format.'],
   AUDIO_DECODE_FAILED: ['无法解码该音频。', 'The audio could not be decoded.'],
   AUDIO_TOO_LONG: ['音频超过时长限制。', 'The audio exceeds the duration limit.'],
+  VIDEO_AUDIO_EXPIRED: ['服务器暂存音频已过期。请重新提交原链接。', 'The cached source audio expired. Resubmit the original link.'],
   AUDIO_TOO_SHORT: ['音频至少需要 0.25 秒。', 'Audio must be at least 0.25 seconds long.'],
   UPLOAD_TOO_LARGE: ['文件超过上传限制。', 'The file exceeds the upload limit.'],
   FORMAT_UNSUPPORTED: ['请选择受支持的音频文件。', 'Choose a supported audio format.'],
@@ -78,6 +80,7 @@ function App() {
   const notify = error => setMessage(messages[error.message]?.[lang] || error.message);
   const navigate = value => { location.hash = value; setMessage(''); setPage(value); };
   const labelStage = value => stages[value]?.[lang] || value;
+  const importId = /^import\/[a-f0-9]{32}$/.test(page) ? page.split('/')[1] : null;
   const settingsPage = page === 'settings';
   const historyPage = page === 'history';
   const jobId = /^project\/[a-f0-9]{32}$/.test(page) ? page.split('/')[1] : null;
@@ -86,8 +89,10 @@ function App() {
     const onHash = () => setPage(location.hash.slice(1) || 'home');
     window.addEventListener('hashchange', onHash);
     api('/auth/me').then(setUser).catch(() => setUser(null));
-    api('/system/capabilities').then(setCaps).catch(() => {});
-    const poll = () => api('/system/health').then(setHealth).catch(() => setHealth(null));
+    const poll = () => {
+      api('/system/capabilities').then(setCaps).catch(() => {});
+      api('/system/health').then(setHealth).catch(() => setHealth(null));
+    };
     poll();
     const timer = setInterval(poll, 16000);
     return () => { window.removeEventListener('hashchange', onHash); clearInterval(timer); };
@@ -242,11 +247,12 @@ function App() {
           </form>
           <button className="text-button" onClick={() => {setRegister(!register); setMessage('');}}>{register ? t('已有账号，返回登录','Back to sign in') : t('我有邀请码','I have an invitation')}</button>
         </div>
+        <RecentMusic {...{t,lang}}/>
       </main> : jobId ?
       <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}}/>
       : <main className="page">
         {message && <div className="notice" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
-        {settingsPage ? <>
+        {importId ? <VideoImportStatus id={importId} {...{navigate,t}}/> : settingsPage ? <>
           <div className="page-heading"><div><h1>{t('工作台设置','Studio settings')}</h1><p>{t('自定义分析和播放首选项。','Set your analysis and playback preferences.')}</p></div></div>
           <div className="settings-grid">
             <section className="panel settings-panel"><h2><SlidersHorizontal size={19}/>{t('分析首选项','Analysis preferences')}</h2>
@@ -274,6 +280,7 @@ function App() {
                 <label>{t('上传上限 (MB)','Upload cap (MB)')}<input name="max_mb" type="number" min="1" max="2000" defaultValue={Math.round((caps?.max_bytes || 524288000) / 1048576)}/></label>
                 <label>{t('时长上限（秒）','Duration cap (seconds)')}<input name="max_seconds" type="number" min="1" max="3600" defaultValue={caps?.max_seconds || 1800}/></label>
                 <label>{t('用户配额 (MB)','User quota (MB)')}<input name="quota_mb" type="number" min="1" max="20000" defaultValue={2048}/></label>
+                <label>{t('链接音频缓存上限（MiB）','Video audio cache cap (MiB)')}<input name="video_storage_mb" type="number" min="0" max="20000" defaultValue={Math.round((caps?.video_storage_bytes ?? 536870912) / 1048576)}/></label>
                 <button className="secondary">{t('保存限制','Save limits')}</button>
               </form>
               {adminJobs?.map(job => <div className="inline-wrap" key={job.id}><span>{job.filename} · {labelStage(job.stage)}</span>{['running','queued'].includes(job.state) && <button className="secondary" onClick={async () => {try {await api('/analysis/' + job.id + '/cancel','POST'); adminAction('jobs','GET');} catch (e) {notify(e);}}}>{t('取消','Cancel')}</button>}</div>)}
@@ -312,6 +319,8 @@ function App() {
               <p className="private-note"><ShieldCheck size={15}/>{t('音频在自己的服务器上处理。','Audio is processed on your server.')}</p>
             </section>
           </div>}
+          {!historyPage && <VideoImportForm {...{caps,mode,smooth,navigate,t}}/>}
+          {!historyPage && <RecentMusic {...{t,lang}}/>}
           <section className="history" aria-label={t('分析记录','Analysis history')}>
             <div className="section-head"><h2><History size={20}/>{historyPage ? t('分析历史','Analysis history') : t('最近分析','Recent analyses')}</h2>
             {historyPage ? <button className="secondary" onClick={() => navigate('home')}><Plus size={15}/>{t('新建分析','New analysis')}</button> : <a className="text-button" href="#history">{t('全部记录','View history')}<ChevronRight size={16}/></a>}</div>

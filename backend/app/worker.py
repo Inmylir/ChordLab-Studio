@@ -18,6 +18,8 @@ from sqlalchemy.orm import Session
 from .db import (Audio, DEFAULT_MAX_SECONDS, Export, Invite, Job, Limit, Login, ROOT, Result,
                  Setting, Upload, User, engine, initialize, lock_owner, low_disk)
 
+from .media import claim_import, process_import, prune_imports, refresh_import
+
 TIMEOUT = int(os.getenv("CHORDLAB_TASK_TIMEOUT", "1800"))
 LEASE_SECONDS = 60
 LOG = logging.getLogger(__name__)
@@ -270,7 +272,7 @@ def run_one(job_id, token):
             time.sleep(1)
     finally:
         stop_process(process)
-        if error == "WORKER_EXITED" and process.returncode == -signal.SIGKILL:
+        if os.name != "nt" and error == "WORKER_EXITED" and process.returncode == -signal.SIGKILL:
             error = "WORKER_RESOURCE_LIMIT"
         with Session(engine) as db:
             db.execute(update(Job).where(Job.id == job_id, Job.lease == token)
@@ -280,9 +282,31 @@ def run_one(job_id, token):
             shutil.rmtree(path, ignore_errors=True)
 
 
+def run_import(identifier, token):
+    process = subprocess.Popen([sys.executable, "-m", "app.worker", "--import", identifier, token],
+                               start_new_session=os.name != "nt")
+    started = time.monotonic()
+    error = "VIDEO_INTERRUPTED"
+    try:
+        while process.poll() is None:
+            heartbeat()
+            if not refresh_import(identifier, token):
+                break
+            if time.monotonic() - started > 255:
+                error = "VIDEO_TIMEOUT"
+                break
+            time.sleep(1)
+    finally:
+        stop_process(process)
+        refresh_import(identifier, token, state="failed", lease=None, error=error)
+        for path in (ROOT / "inference").glob(identifier + "-*"):
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--job", nargs=2)
+    parser.add_argument("--import", dest="media_import", nargs=2)
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--health", action="store_true")
     args = parser.parse_args()
@@ -294,19 +318,28 @@ def main():
     if args.job:
         process_job(*args.job)
         return
+    if args.media_import:
+        process_import(*args.media_import)
+        return
     initialize()
     last_cleanup = 0
     while True:
         heartbeat()
         if time.monotonic() - last_cleanup >= 300 or not last_cleanup:
             cleanup()
+            prune_imports()
             last_cleanup = time.monotonic()
         job = claim()
+        remote = None
         if job:
             run_one(*job)
+        else:
+            remote = claim_import()
+            if remote:
+                run_import(*remote)
         if args.once:
             return
-        if not job:
+        if not job and not remote:
             time.sleep(1.5)
 
 

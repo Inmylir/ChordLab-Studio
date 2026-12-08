@@ -27,6 +27,8 @@ x-backend: &backend
     CHORDLAB_MAX_SECONDS: ${CHORDLAB_MAX_SECONDS:-1800}
     CHORDLAB_QUOTA_MB: ${CHORDLAB_QUOTA_MB:-2048}
     CHORDLAB_MIN_FREE_MB: ${CHORDLAB_MIN_FREE_MB:-768}
+    CHORDLAB_FETCH_URL: ${CHORDLAB_FETCH_URL-http://media-fetch:8891}
+    CHORDLAB_VIDEO_STORAGE_MB: ${CHORDLAB_VIDEO_STORAGE_MB:-512}
     DATABASE_URL: ${DATABASE_URL:-}
   volumes:
     - studio:/data
@@ -59,6 +61,7 @@ services:
       init: {condition: service_completed_successfully}
     mem_limit: ${CHORDLAB_WORKER_MEMORY:-510m}
     cpus: 1.1
+    networks: [private, extraction]
     healthcheck:
       test: ["CMD","python","-m","app.worker","--health"]
       interval: 25s
@@ -84,6 +87,45 @@ services:
       timeout: 5s
       retries: 3
     security_opt: [no-new-privileges:true]
+  media-fetch:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.media
+      target: extractor
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 48
+    mem_limit: 220m
+    cpus: 0.65
+    tmpfs:
+      - /tmp:size=12m,mode=1777
+    environment:
+      CHORDLAB_EGRESS_PROXY: http://media-relay:8890
+      CHORDLAB_FETCH_SCRATCH: /scratch
+    volumes: [media_scratch:/scratch]
+    networks: [extraction, proxy]
+    logging: *logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8891/health', timeout=3)"]
+      interval: 25s
+      timeout: 5s
+      retries: 3
+  media-relay:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.media
+      target: relay
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 24
+    mem_limit: 40m
+    cpus: 0.25
+    networks: [proxy, outbound]
+    logging: *logs
   cloudflared:
     profiles: [tunnel]
     image: cloudflare/cloudflared:${CHORDLAB_CLOUDFLARED_TAG:-2026.11.0}
@@ -100,8 +142,12 @@ services:
     logging: *logs
 volumes:
   studio: {}
+  media_scratch: {}
 networks:
   private: {internal: true}
+  extraction: {internal: true}
+  proxy: {internal: true}
+  outbound: {}
   edge: {}
 secrets:
   chordlab_tunnel:

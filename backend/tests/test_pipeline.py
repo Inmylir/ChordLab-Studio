@@ -215,3 +215,55 @@ def test_csrf_and_stale_job(client, samples):
     assert client.delete(API+"/auth/data").status_code == 204
     assert client.get(API+"/history").json()["items"] == []
     assert client.get(API+"/auth/me").status_code == 200
+
+
+def test_video_import_quota_public_metadata_and_expiration(client, samples, monkeypatch):
+    from app import media
+    from app.db import MediaImport
+
+    monkeypatch.setenv("CHORDLAB_FETCH_URL", "http://extractor")
+    monkeypatch.setenv("CHORDLAB_VIDEO_STORAGE_MB", "192")
+    link = "https://commons.wikimedia.org/wiki/File:Example.ogg"
+    initial = client.post(API + "/video-imports", json={"url":link, "mode":"quick", "publish":True})
+    assert initial.status_code == 202, initial.text
+    ticket = initial.json()["id"]
+    assert client.post(API + "/video-imports", json={"url":link}).json()["id"] == ticket
+    another = client.post(API + "/video-imports", json={"url":"https://youtu.be/abcdefghijk"})
+    assert another.status_code == 507 and another.json()["detail"] == "VIDEO_STORAGE_FULL"
+
+    def sample_response(_url, _duration, output):
+        content = (samples / "test.m4a").read_bytes()
+        output.write_bytes(content)
+        return "Licensed example", len(content), hashlib.sha256(content).hexdigest()
+
+    monkeypatch.setattr(media, "receive", sample_response)
+    assert media.claim_import()[0] == ticket
+    with Session(engine) as db:
+        token = db.get(MediaImport, ticket).lease
+    media.process_import(ticket, token)
+    task = client.get(API + "/video-imports/" + ticket).json()
+    assert task["state"] == "ready", task
+    job_id, lease = claim()
+    assert job_id == task["analysis_id"]
+    process_job(job_id, lease)
+    endpoint = API + "/analysis/" + job_id
+    assert client.get(endpoint).json()["state"] == "complete"
+    assert client.get(endpoint + "/audio", headers={"Range":"bytes=0-99"}).status_code == 206
+
+    with TestClient(app) as guest:
+        items = guest.get(API + "/public/recent").json()["items"]
+        assert any(track["title"] == "Licensed example" and track["url"] == link for track in items)
+        assert all("analysis_id" not in track and "owner" not in track for track in items)
+        assert guest.get(endpoint + "/audio").status_code == 401
+        assert guest.get(API + "/video-imports/" + ticket).status_code == 401
+
+    with Session(engine) as db:
+        db.get(MediaImport, ticket).expires = time.time() - 1
+        db.commit()
+    media.prune_imports()
+    assert client.get(endpoint + "/audio").json()["detail"] == "VIDEO_AUDIO_EXPIRED"
+    assert client.get(endpoint + "/chords").json()["items"]
+    assert client.get(endpoint).json()["video_source"]["expired"]
+    assert client.patch(endpoint + "/visibility", json={"published":False}).json() == {"published":False}
+    assert not any(track["url"] == link for track in client.get(API + "/public/recent").json()["items"])
+    assert client.post(API + "/video-imports", json={"url":"https://youtu.be/abcdefghijk"}).status_code == 202
