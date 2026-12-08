@@ -1,0 +1,13 @@
+# 依赖及模型许可证
+
+| 组件 | 许可证和来源 |
+| --- | --- |
+| BTC 及仓库附带的检查点 | 上游仓库 MIT。转换过程固定提交 `2682317be668032e6e4b269ded36adaa2ad57df0`，检查原始 SHA-256 并生成 ONNX 校验文件。[BTC](https://github.com/jayg996/BTC-ISMIR19) |
+| Basic Pitch Python 软件及 ICASSP 2022 权重 | Apache-2.0。固定 0.4.0 wheel，运行前校验随包发布的 ONNX。[GitHub](https://github.com/spotify/basic-pitch) · [模型卡](https://huggingface.co/spotify/basic-pitch) |
+| Chordino/NNLS Chroma | GPL-2.0-or-later。仅以 audiojs 上游 npm 包参与评估。[Chordino](https://github.com/c4dm/nnls-chroma) · [JS 实现](https://github.com/audiojs/mir) |
+| ChordFormer | 上游 README 描述了五个检查点。本次检查的提交缺少检查点目录与仓库许可证文件，未引入运行环境。[ChordFormer](https://github.com/mwaseemrandhawa/ChordFormer) |
+| Demucs | 软件上游 MIT，仓库已归档。当前服务器内存预算下未安装模型或发布分轨功能。[Demucs](https://github.com/facebookresearch/demucs) |
+| librosa / NumPy / SciPy / mir_eval | ISC / BSD-3-Clause / BSD-3-Clause / MIT。[librosa](https://github.com/librosa/librosa) · [mir_eval](https://github.com/mir-evaluation/mir_eval) |
+| FastAPI、SQLAlchemy、ONNX Runtime、React、Vite、hash-wasm | MIT。Lucide 使用 ISC，Mido 使用 MIT，argon2-cffi 使用 MIT。[ONNX Runtime](https://github.com/microsoft/onnxruntime) · [Lucide](https://github.com/lucide-icons/lucide) |
+| FFmpeg | 运行镜像使用 Debian 提供的编译构建，具体启用组件与版权清单随系统包分发。[Debian FFmpeg](https://packages.debian.org/bookworm/ffmpeg) |
+| GuitarSet | CC BY 4.0。Qingyang Xi 等，`10.5281/zenodo.3371780`。仅用于测试。Git 不包含测试音频和标注归档。[GuitarSet](https://zenodo.org/records/3371780) |

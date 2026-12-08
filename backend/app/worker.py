@@ -1,0 +1,286 @@
+"""Durable queue runner. A fresh bounded subprocess owns each unit of inference."""
+import argparse
+import logging
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.orm import Session
+
+from .db import (Audio, DEFAULT_MAX_SECONDS, Export, Invite, Job, Limit, Login, ROOT, Result,
+                 Setting, Upload, User, engine, initialize, lock_owner, low_disk)
+
+TIMEOUT = int(os.getenv("CHORDLAB_TASK_TIMEOUT", "1800"))
+LEASE_SECONDS = 60
+LOG = logging.getLogger(__name__)
+ACTIVE = ("queued", "running")
+HEARTBEAT = "worker_heartbeat"
+
+
+def claim():
+    now = time.time()
+    token = secrets.token_hex(16)
+    with Session(engine) as db:
+        stale = (Job.state == "running") & (Job.updated < now - LEASE_SECONDS)
+        db.execute(update(Job).where(stale, Job.cancel.is_(True))
+                   .values(state="cancelled", stage="cancelled", lease=None, updated=now))
+        db.execute(update(Job).where(stale, Job.attempt >= 3)
+                   .values(state="failed", stage="failed", error="WORKER_INTERRUPTED", lease=None, updated=now))
+        db.execute(update(Job).where(stale, Job.attempt < 3)
+                   .values(state="queued", stage="queued", lease=None, updated=now))
+        query = select(Job.id).where(Job.state == "queued").order_by(Job.created).limit(1)
+        if engine.dialect.name == "postgresql":
+            query = query.with_for_update(skip_locked=True)
+        row = db.execute(update(Job).where(Job.id == query.scalar_subquery(), Job.state == "queued")
+                         .values(state="running", stage="preprocess", updated=now, lease=token, attempt=Job.attempt + 1)
+                         .returning(Job.id)).scalar_one_or_none()
+        db.commit()
+    return (row, token) if row else None
+
+
+def worker_state(job_id, token, **changes):
+    with Session(engine) as db:
+        row = db.execute(update(Job).where(Job.id == job_id, Job.lease == token, Job.state == "running")
+                         .values(updated=time.time(), **changes).returning(Job.cancel)).scalar_one_or_none()
+        db.commit()
+        return row
+
+
+def heartbeat():
+    with Session(engine) as db:
+        db.merge(Setting(name=HEARTBEAT, value=int(time.time())))
+        db.commit()
+
+
+def process_job(job_id, token):
+    from .audio import AudioError, decode, peaks, playback
+    from .chords import VERSION, extract, recognize
+    from .btc_onnx import BTC_VERSION, available, predict
+    from .theory import annotate, keys, rhythm, structure
+    from .transcription import MODEL_VERSION, projection, transcribe
+
+    def checkpoint(stage=None):
+        changes = {"stage": stage} if stage else {}
+        if worker_state(job_id, token, **changes) is not False:
+            raise InterruptedError
+
+    with Session(engine) as db:
+        job = db.get(Job, job_id)
+        if not job or job.lease != token:
+            return
+        audio = db.get(Audio, job.audio_id)
+        audio_id, suffix, options = audio.id, audio.suffix, job.options
+        setting = db.get(Setting, "duration")
+        max_duration = setting.value if setting else DEFAULT_MAX_SECONDS
+    source = ROOT / "audio" / audio_id
+    play = ROOT / "playback" / f"{audio_id}.m4a"
+    try:
+        checkpoint("preprocess")
+        if low_disk():
+            raise AudioError("DISK_LOW")
+        with tempfile.TemporaryDirectory(prefix=job_id + "-", dir=ROOT / "inference") as workspace:
+            work = Path(workspace)
+            mono = work / "mono.wav"
+            duration = decode(source, mono, max_duration, suffix)
+            if not play.is_file():
+                playable = work / "play.m4a"
+                playback(source, playable, duration, suffix)
+                playable.replace(play)
+            waveform = peaks(mono)
+            checkpoint("features")
+            features = extract(mono, options["mode"], checkpoint)
+            checkpoint("chords")
+            chord_model = VERSION
+            model_warnings = []
+            if options["mode"] != "quick" and available():
+                chords, raw = predict(mono, duration, features.bass, options["smooth"], checkpoint)
+                chord_model = BTC_VERSION
+            else:
+                chords, raw = recognize(features, duration, options["mode"], options["smooth"])
+                if options["mode"] != "quick":
+                    model_warnings.append("BTC_MODEL_MISSING")
+            checkpoint("theory")
+            whole_key, key_segments = keys(features, duration)
+            annotate(chords, key_segments)
+            if raw is not chords:
+                annotate(raw, key_segments)
+            beat_info = rhythm(features, duration)
+            sections = structure(features, duration)
+            notes, warnings, midi_state = [], model_warnings, "disabled"
+            if options["transcribe"]:
+                checkpoint("transcribe")
+                try:
+                    notes = transcribe(mono, duration, checkpoint)
+                    midi_state = "completed"
+                except InterruptedError:
+                    raise
+                except Exception:
+                    LOG.exception("Transcription failed for %s", job_id)
+                    warnings.append("MIDI_FAILED")
+                    midi_state = "failed"
+            checkpoint("publish")
+        payload = {
+            "duration": round(duration, 6), "waveform": waveform, "chords": chords, "raw_chords": raw,
+            "key": whole_key, "keys": key_segments, "rhythm": beat_info, "structure": sections,
+            "notes": notes, "melody": projection(notes, "melody"), "bass": projection(notes, "bass"),
+            "models": {"chord": chord_model, "midi": MODEL_VERSION if options["transcribe"] else None},
+            "confidence": {"chord": "BTC mean frame softmax or a bounded transform of the top-two chroma template score margin. Neither is calibrated.",
+                           "key": "Correlation margin between the top two key profiles",
+                           "midi": "Mean Basic Pitch activation across the predicted note"},
+            "midi_state": midi_state, "warnings": warnings,
+        }
+        with Session(engine) as db:
+            finished = db.execute(update(Job).where(Job.id == job_id, Job.lease == token, Job.cancel.is_(False))
+                                  .values(state="complete", stage="complete", lease=None, updated=time.time())
+                                  .returning(Job.id)).scalar_one_or_none()
+            if finished:
+                db.add(Result(id=job_id, payload=payload))
+                db.commit()
+    except AudioError as exc:
+        worker_state(job_id, token, state="failed", stage="failed", error=str(exc), lease=None)
+    except InterruptedError:
+        return
+    except Exception:
+        LOG.exception("Analysis failed for %s", job_id)
+        worker_state(job_id, token, state="failed", stage="failed", error="ANALYSIS_FAILED", lease=None)
+
+
+def remove_job(db, job):
+    export_paths = [ROOT / "exports" / identifier for identifier in
+                    db.scalars(select(Export.id).where(Export.job_id == job.id))]
+    db.delete(job)
+    return export_paths
+
+
+def collect_audio(db, audio):
+    if db.scalar(select(Job.id).where(Job.audio_id == audio.id).limit(1)):
+        return []
+    if db.scalar(select(Upload.id).where(Upload.audio_id == audio.id).limit(1)):
+        return []
+    files = [ROOT / "audio" / audio.id, ROOT / "playback" / f"{audio.id}.m4a"]
+    db.delete(audio)
+    return files
+
+
+def cleanup():
+    now = time.time()
+    files = []
+    directories = []
+    with Session(engine) as db:
+        owners = list(db.scalars(select(User.id)))
+    for owner in owners:
+        with Session(engine) as db:
+            lock_owner(db, owner)
+            user = db.get(User, owner)
+            if not user:
+                continue
+            expired = select(Upload).where(Upload.owner == owner, Upload.updated < now - 72 * 3600)
+            for staged in db.scalars(expired):
+                directories.append(ROOT / "uploads" / staged.id)
+                db.delete(staged)
+            expired_jobs = select(Job).where(Job.owner == owner, Job.state.not_in(ACTIVE),
+                                              Job.updated < now - user.retention_days * 86400)
+            for job in db.scalars(expired_jobs):
+                files.extend(remove_job(db, job))
+            db.flush()
+            for audio in db.scalars(select(Audio).where(Audio.owner == owner)):
+                files.extend(collect_audio(db, audio))
+            db.commit()
+    with Session(engine) as db:
+        for exported in db.scalars(select(Export).where(Export.expires < now)):
+            files.append(ROOT / "exports" / exported.id)
+            db.delete(exported)
+        db.execute(delete(Login).where(Login.expires < now))
+        db.execute(delete(Invite).where(Invite.expires < now))
+        db.execute(delete(Limit).where(Limit.reset < now))
+        db.commit()
+    for path in files:
+        path.unlink(missing_ok=True)
+    for path in directories:
+        shutil.rmtree(path, ignore_errors=True)
+    for path in (ROOT / "uploads").glob("*.part"):
+        if path.is_file() and path.stat().st_mtime < now - 72 * 3600:
+            path.unlink(missing_ok=True)
+
+
+def stop_process(process):
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill.exe", "/PID", str(process.pid), "/T", "/F"], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=10, check=False)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.wait(timeout=15)
+
+
+def run_one(job_id, token):
+    env = dict(os.environ, OPENBLAS_NUM_THREADS=os.getenv("CHORDLAB_MODEL_THREADS", "1"),
+               OMP_NUM_THREADS=os.getenv("CHORDLAB_MODEL_THREADS", "1"), MKL_NUM_THREADS="1", NUMBA_NUM_THREADS="1")
+    process = subprocess.Popen([sys.executable, "-m", "app.worker", "--job", job_id, token], env=env,
+                               start_new_session=os.name != "nt")
+    started = time.monotonic()
+    outcome, error = "failed", "WORKER_EXITED"
+    try:
+        while process.poll() is None:
+            heartbeat()
+            cancelled = worker_state(job_id, token)
+            if cancelled:
+                outcome, error = "cancelled", None
+                break
+            if cancelled is None or time.monotonic() - started > TIMEOUT:
+                error = "TASK_TIMEOUT"
+                break
+            time.sleep(1)
+    finally:
+        stop_process(process)
+        with Session(engine) as db:
+            db.execute(update(Job).where(Job.id == job_id, Job.lease == token)
+                       .values(state=outcome, stage=outcome, error=error, lease=None, updated=time.time()))
+            db.commit()
+        for path in (ROOT / "inference").glob(job_id + "-*"):
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--job", nargs=2)
+    parser.add_argument("--once", action="store_true")
+    parser.add_argument("--health", action="store_true")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    if args.health:
+        with Session(engine) as db:
+            row = db.get(Setting, HEARTBEAT)
+            raise SystemExit(0 if row and row.value > time.time() - 45 else 1)
+    if args.job:
+        process_job(*args.job)
+        return
+    initialize()
+    last_cleanup = 0
+    while True:
+        heartbeat()
+        if time.monotonic() - last_cleanup >= 300 or not last_cleanup:
+            cleanup()
+            last_cleanup = time.monotonic()
+        job = claim()
+        if job:
+            run_one(*job)
+        if args.once:
+            return
+        if not job:
+            time.sleep(1.5)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,3 @@
+# The module and model are both included in the pinned upstream wheel.
+# Install with --no-deps after requirements.txt so only ONNX Runtime loads.
+basic-pitch==0.4.0

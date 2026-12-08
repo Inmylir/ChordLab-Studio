@@ -1,0 +1,20 @@
+# API v1
+
+应用提供 `/api/v1/openapi.json`。本地后端可直接查看 `/api/v1/docs`。生产边缘启用内容安全策略，Swagger CDN 资源受限，可使用 OpenAPI JSON 导入自己的客户端。
+
+所有写操作带站点的精确 `Origin`。会话使用 HttpOnly Cookie，HTTPS 时使用 Secure 和 Host 前缀。音频、历史、编辑与导出均检查所有权。响应默认 `Cache-Control: private, no-store`。音频支持 HTTP Range。
+
+- `POST /auth/login` 请求 `username`、`password`。管理员生成的单次邀请码通过 `POST /auth/register` 提交。
+- `POST /uploads/init` 接收文件名、字节大小、客户端 SHA-256 恢复键。服务端返回 4 MiB 分片大小和已收到的分片索引。
+- `PUT /uploads/{id}/parts/{index}` 发送指定分片原始字节，索引从 0 开始。完整分片原子替换，`GET /uploads/{id}` 查询恢复状态。
+- `POST /uploads/{id}/complete` 服务端拼接、检查容器签名、计算 SHA-256、按账户去重。工作进程验证音频能解码并检查时长。
+- `POST /analysis` 提交 `upload_id, mode, smooth, transcribe`。轮询 `GET /analysis/{id}/status`。状态分为 queued、running、complete、failed 和 cancelled。阶段来自实际进度回报。
+- `GET /analysis/{id}` 返回概要和理论结果。`/waveform` 返回峰值和采样间隔。`/chords`、`/keys`、`/beats`、`/structure`、`/notes` 返回具体数据。
+- `PATCH /analysis/{id}/chords` 与 `/notes` 提交 `version` 和完整 `items`，并发版本冲突返回 409。`items: null` 恢复模型优化结果。
+- `POST /analysis/{id}/transcribe` 新建或复用带复调转录的任务。`/separate` 在当前发布返回 501。
+- `POST /analysis/{id}/export` 选择格式、原始/优化/编辑来源和 MIDI 类型。返回账户限定、1 小时有效的下载 URL。
+- `GET /history` 适用偏移分页。`POST /analysis/{id}/cancel` 可取消等待或运行任务。`/retry` 启动独立重试。
+- `GET /system/health` 分别报告数据库和 Worker 心跳。`/system/capabilities` 报告运行限制。
+- `POST /admin/invites`、`GET /admin/jobs`、`PATCH /admin/limits` 需要管理员权限。
+
+常见错误使用 `detail` 代码。401 表示需要登录或凭据无效。403 包括来源检查失败、邀请码无效和缺少管理权限。跨账号资源一律返回 404。409 包括分片未完成、任务未就绪和编辑版本冲突。413 包括文件过大和用户存储配额超限。422 包括无效音频参数、无效和弦以及时间冲突。429 由登录、任务、API 或导出限额触发。507 表示服务器剩余空间不足。时长与解码错误出现在后台任务的 `error` 字段。

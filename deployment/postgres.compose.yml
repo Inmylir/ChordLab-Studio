@@ -1,0 +1,24 @@
+# Optional on servers with additional memory. Set DATABASE_URL in .env before first use.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 160m
+    command: ["postgres","-c","shared_buffers=32MB","-c","max_connections=25"]
+    networks: [private]
+    environment:
+      POSTGRES_DB: chordlab
+      POSTGRES_USER: chordlab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U chordlab -d chordlab"]
+      interval: 8s
+      timeout: 4s
+      retries: 8
+  init:
+    depends_on:
+      postgres: {condition: service_healthy}
+volumes:
+  postgres: {}

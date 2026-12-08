@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest==9.0.2
+httpx==0.28.1
+mir_eval==0.8.2
+imageio-ffmpeg==0.6.0
+psutil==7.2.2

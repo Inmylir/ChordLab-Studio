@@ -1,0 +1,108 @@
+name: chordlab
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+x-backend: &backend
+  image: chordlab-backend:${CHORDLAB_TAG:-local}
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp:size=48m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 96
+  stop_grace_period: 15s
+  environment:
+    CHORDLAB_DATA: /data
+    CHORDLAB_ORIGIN: ${CHORDLAB_ORIGIN:?set CHORDLAB_ORIGIN in .env}
+    CHORDLAB_MODEL_PATH: /srv/model-configs
+    CHORDLAB_TASK_TIMEOUT: ${CHORDLAB_TASK_TIMEOUT:-1800}
+    CHORDLAB_MODEL_THREADS: ${CHORDLAB_MODEL_THREADS:-1}
+    CHORDLAB_MAX_MB: ${CHORDLAB_MAX_MB:-500}
+    CHORDLAB_MAX_SECONDS: ${CHORDLAB_MAX_SECONDS:-1800}
+    CHORDLAB_QUOTA_MB: ${CHORDLAB_QUOTA_MB:-2048}
+    CHORDLAB_MIN_FREE_MB: ${CHORDLAB_MIN_FREE_MB:-768}
+    DATABASE_URL: ${DATABASE_URL:-}
+  volumes:
+    - studio:/data
+  networks: [private]
+  logging: *logs
+
+services:
+  init:
+    <<: *backend
+    command: ["python","-m","app.cli","init-db"]
+    restart: "no"
+    mem_limit: 105m
+  api:
+    <<: *backend
+    command: ["python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-proxy-headers"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    mem_limit: ${CHORDLAB_API_MEMORY:-185m}
+    cpus: 0.65
+    healthcheck:
+      test: ["CMD","python","-c","from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/system/health', timeout=3)"]
+      interval: 25s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+  worker:
+    <<: *backend
+    command: ["python","-m","app.worker"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    mem_limit: ${CHORDLAB_WORKER_MEMORY:-510m}
+    cpus: 1.1
+    healthcheck:
+      test: ["CMD","python","-m","app.worker","--health"]
+      interval: 25s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: chordlab-web:${CHORDLAB_TAG:-local}
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+    mem_limit: 36m
+    networks: [private, edge]
+    ports:
+      - "127.0.0.1:${CHORDLAB_HOST_PORT:-8766}:8080"
+    logging: *logs
+    healthcheck:
+      test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:8080/api/v1/system/health"]
+      interval: 25s
+      timeout: 5s
+      retries: 3
+    security_opt: [no-new-privileges:true]
+  cloudflared:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:${CHORDLAB_CLOUDFLARED_TAG:-2026.11.0}
+    command: ["tunnel","--no-autoupdate","--metrics","0.0.0.0:2000","run","--token-file","/run/secrets/chordlab_tunnel"]
+    secrets: [chordlab_tunnel]
+    depends_on:
+      web: {condition: service_healthy}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [edge]
+    mem_limit: 100m
+    logging: *logs
+volumes:
+  studio: {}
+networks:
+  private: {internal: true}
+  edge: {}
+secrets:
+  chordlab_tunnel:
+    file: ./secrets/tunnel-token

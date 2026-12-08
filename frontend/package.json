@@ -1,0 +1,1 @@
+{"name":"chordlab-studio","private":true,"type":"module","version":"0.1.0","scripts":{"dev":"vite --host 127.0.0.1","build":"vite build","test:e2e":"playwright test"},"dependencies":{"hash-wasm":"4.12.0","lucide-react":"0.577.0","react":"19.2.4","react-dom":"19.2.4"},"devDependencies":{"@playwright/test":"1.58.2","vite":"7.3.1"}}

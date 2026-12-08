@@ -1,0 +1,14 @@
+.git
+.local
+.venv
+.env
+data
+secrets
+backups
+benchmark-local
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/dist
+**/test-results
+**/playwright-report

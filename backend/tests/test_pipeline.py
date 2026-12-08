@@ -1,0 +1,192 @@
+import hashlib
+from io import BytesIO
+from pathlib import Path
+import time
+from zipfile import ZipFile
+
+from fastapi.testclient import TestClient
+from mido import MidiFile
+import numpy as np
+import pytest
+import soundfile
+from sqlalchemy.orm import Session
+
+from app.audio import RATE, run_ffmpeg
+from app.auth import PASSWORDS
+from app.db import CHUNK, Job, ROOT, User, engine
+from app.main import API, app
+from app.worker import claim, process_job
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app, headers={"Origin": "http://testserver"}) as client:
+        with Session(engine) as db:
+            db.add(User(username="studio-admin", password=PASSWORDS.hash("admin-fixture-pass"), is_admin=True))
+            db.commit()
+        login = client.post(API + "/auth/login", json={"username":"studio-admin","password":"admin-fixture-pass"})
+        assert login.status_code == 200
+        yield client
+
+
+@pytest.fixture(scope="module")
+def samples(tmp_path_factory):
+    dir_ = tmp_path_factory.mktemp("recordings")
+    # Deterministic signal for functional assertions. Formal evaluation uses recorded music.
+    tracks = []
+    for base in ((48,60,64,67),(45,57,60,64),(41,57,60,65),(43,55,59,62))*2:
+        x = np.arange(RATE * 2) / RATE
+        buffer = np.zeros_like(x)
+        for midi in base:
+            frequency = 440 * 2 ** ((midi - 69) / 12)
+            partials = sum(np.sin(2*np.pi*frequency*h*x)/h**1.6 for h in range(1,5))
+            buffer += .10 * partials * (np.minimum(x*70,1)) * np.exp(-1.3*(x % .5))
+        tracks.extend(buffer)
+    raw = dir_ / "test.wav"
+    soundfile.write(raw, np.array(tracks, dtype="float32"), RATE)
+    for name, args in (("mp3", ["-codec:a","libmp3lame"]), ("flac", ["-codec:a","flac"]),
+                       ("ogg", ["-codec:a","libvorbis"]), ("aac", ["-codec:a","aac"]), ("m4a", ["-codec:a","aac"]),
+                       ("aiff", ["-codec:a","pcm_s16be"])):
+        run_ffmpeg(raw, dir_ / ("test." + name), args)
+    large = dir_ / "test-large.wav"
+    soundfile.write(large, np.tile(np.array(tracks[:RATE*2], dtype="float32"), (55,2)).reshape(-1,2), RATE)
+    assert large.stat().st_size > CHUNK
+    return dir_
+
+
+def initialize_upload(client, name, contents):
+    response = client.post(API + "/uploads/init", json={"filename":name,"size":len(contents),
+                                                         "resume_key":hashlib.sha256(name.encode()+contents).hexdigest()})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def upload(client, file):
+    blob = file.read_bytes()
+    session = initialize_upload(client, file.name, blob)
+    if session["audio_id"]:
+        return session
+    path = API + "/uploads/" + session["id"]
+    for part in range(session["part_count"]):
+        reply = client.put(f"{path}/parts/{part}", content=blob[part*CHUNK:(part+1)*CHUNK])
+        assert reply.status_code == 204, reply.text
+    response = client.post(path + "/complete")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.parametrize("suffix", ["wav","mp3","flac","aac","m4a","ogg","aiff"])
+def test_upload_formats(client, samples, suffix):
+    current = upload(client, samples / ("test." + suffix))
+    assert current["audio_id"]
+
+
+def test_pause_resume_and_bad_chunk(client, samples):
+    blob = (samples / "test-large.wav").read_bytes()
+    current = initialize_upload(client, "large.wav", blob)
+    path = API + "/uploads/" + current["id"]
+    assert client.post(path + "/complete").status_code == 409
+    assert client.put(path + "/parts/0", content=blob[:20]).status_code == 422
+    assert client.put(path + "/parts/0", content=blob[:CHUNK]).status_code == 204
+    resumed = initialize_upload(client, "large.wav", blob)
+    assert resumed["id"] == current["id"] and resumed["received"] == [0]
+    for part in range(1, resumed["part_count"]):
+        assert client.put(f"{path}/parts/{part}", content=blob[part*CHUNK:(part+1)*CHUNK]).status_code == 204
+    assert client.post(path + "/complete").status_code == 200
+
+
+def midi_from_response(client, endpoint, options):
+    response = client.post(endpoint+"/export", json={"format":"mid", **options})
+    assert response.status_code == 201, response.text
+    download = client.get(response.json()["url"])
+    assert download.status_code == 200
+    midi = MidiFile(file=BytesIO(download.content))
+    assert midi.type == 1
+    for track in midi.tracks:
+        on = set()
+        for msg in track:
+            if msg.type == "note_on":
+                assert msg.note not in on and 0 < msg.velocity <= 127
+                on.add(msg.note)
+            if msg.type == "note_off":
+                on.remove(msg.note)
+        assert not on
+    assert any(msg.type == "note_on" for track in midi.tracks for msg in track)
+    return response.json()["url"]
+
+
+def test_analysis_real_dsp_and_access(client, samples):
+    uploaded = upload(client, samples / "test.wav")
+    body = {"upload_id":uploaded["id"],"mode":"standard","transcribe":True}
+    response = client.post(API+"/analysis", json=body)
+    assert response.status_code == 202, response.text
+    id_ = response.json()["id"]
+    endpoint = API + "/analysis/" + id_
+    assert client.get(endpoint + "/status").json()["state"] == "queued"
+    task, token = claim()
+    assert task == id_
+    process_job(task, token)
+    summary = client.get(endpoint).json()
+    assert summary["state"] == "complete", summary
+    assert summary["midi_state"] == "completed", summary
+    assert summary["duration"] == 16
+    assert summary["rhythm"]["bpm"]
+    assert len(summary["keys"]) == 1 and "confidence" in summary["key"]
+    wave = client.get(endpoint+"/waveform").json()
+    assert wave["step"] > 0 and max(abs(row[1]) for row in wave["peaks"]) > .1
+    chords = client.get(endpoint+"/chords").json()
+    assert len(chords["items"]) >= 3
+    assert all(a["end"] <= b["start"] + .000001 for a,b in zip(chords["items"],chords["items"][1:]))
+    assert chords["items"][-1]["end"] == summary["duration"]
+    audio = client.get(endpoint+"/audio", headers={"Range":"bytes=0-1023"})
+    assert audio.status_code == 206 and len(audio.content) == 1024
+    assert audio.headers["cache-control"] == "private, no-store"
+    changed = [{"start":row["start"],"end":row["end"],"chord":row["chord"]} for row in chords["items"]]
+    changed[0]["chord"] = "Cm7"
+    edit = client.patch(endpoint+"/chords", json={"version":0,"items":changed})
+    assert edit.status_code == 200 and edit.json()["items"][0]["chord"] == "Cm7"
+    assert client.patch(endpoint+"/chords", json={"version":0,"items":changed}).status_code == 409
+    assert client.patch(endpoint+"/chords", json={"version":1,"items":None}).json()["items"] == chords["items"]
+    notes = client.get(endpoint+"/notes").json()
+    assert len({n["pitch"] for n in notes["items"]}) >= 5
+    assert any(a["pitch"] != b["pitch"] and b["start"] < a["end"]
+               for a,b in zip(notes["items"],notes["items"][1:]))
+    first_note = notes["items"][0]
+    first_note["velocity"] = 77
+    edited_notes = client.patch(endpoint+"/notes", json=notes)
+    assert edited_notes.status_code == 200, edited_notes.text
+    assert any(n["velocity"] == 77 and n["start"] == first_note["start"] and n["pitch"] == first_note["pitch"]
+               for n in edited_notes.json()["items"])
+    export_url = midi_from_response(client, endpoint, {"midi":"transcription"})
+    midi_from_response(client, endpoint, {"midi":"chords","style":"arpeggio","voicing":"smooth"})
+    bundle = client.post(endpoint+"/export",json={"format":"zip"}).json()
+    bundle_file = client.get(bundle["url"]).content
+    assert {"chords.lab","transcription.mid","analysis.json"} <= set(ZipFile(BytesIO(bundle_file)).namelist())
+    assert client.post(API+"/analysis", json=body).json()["cached"] is True
+    invite = client.post(API+"/admin/invites").json()["invite"]
+    with TestClient(app, headers={"Origin":"http://testserver"}) as other:
+        response = other.post(API+"/auth/register",json={"username":"other","password":"fixture-other-pass","invite":invite})
+        assert response.status_code == 201, response.text
+        assert other.get(endpoint+"/audio").status_code == 404
+        assert other.get(export_url).status_code == 404
+        assert other.get(API+"/uploads/"+uploaded["id"]).status_code == 404
+        assert other.get(API+"/history").json()["items"] == []
+        assert other.post(API+"/admin/invites").status_code == 403
+    assert client.get(API+"/history").json()["items"]
+    assert client.delete(endpoint).status_code == 204
+    assert client.get(endpoint).status_code == 404
+
+
+def test_csrf_and_stale_job(client, samples):
+    assert client.post(API+"/admin/invites",headers={"Origin":"https://different.example"}).status_code == 403
+    staged = upload(client,samples/"test.flac")
+    job = client.post(API+"/analysis",json={"upload_id":staged["id"],"mode":"quick"}).json()
+    id_, token = claim()
+    assert id_ == job["id"]
+    with Session(engine) as db:
+        db.get(Job,id_).updated = time.time()-80
+        db.commit()
+    restored, new_token = claim()
+    assert restored == id_ and token != new_token
+    response = client.post(API+"/analysis/"+id_+"/cancel")
+    assert response.json()["cancel"]
