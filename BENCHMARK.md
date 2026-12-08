@@ -80,6 +80,8 @@ bash scripts/benchmark.sh /path/to/GuitarSet --split held-out --models btc-onnx 
 
 两种 ChordMini FP32 图在转换探针中与 PyTorch 的 top-1 一致率为 100%。转为动态 INT8 后，与对应 FP32 图的探针 top-1 一致率为 99.07%（BTC-CL）和 99.38%（ChordNet）。探针的一致率仅用于检查转换，音乐录音表现见上表。动态 INT8 模型体积约为 9.65 MB 和 2.86 MB，默认 BTC 图约 13 MB。两款 ChordMini 模型公开列出的训练数据源不含 GuitarSet。[ChordMini 仓库](https://github.com/ptnghia-j/ChordMini) · [论文训练数据部分](https://arxiv.org/html/2602.19778#S4.SS1)
 
+生产融合路径复测了 30 段开发录音与全部 150 段留出录音，复现了候选实验中每段录音的评分。
+
 **独立 GuitarSet 升至 77.37%，距 80% 正式验收线还有 2.63 个百分点。** GuitarSet 评价以吉他伴奏录音为主。新的真实混音、键盘、游戏音乐、复杂转位验证仍需合法音频及相应标注。
 
 用应用的 Python 环境执行下列 Linux 命令。候选模型安装见 README。附有[逐录音 WCSR](evaluation/results/accuracy-upgrade-tracks.csv) 和[开发集](evaluation/results/accuracy-upgrade-development.json)和[留出集](evaluation/results/accuracy-upgrade-held-out.json)的分风格汇总。
