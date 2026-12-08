@@ -51,7 +51,7 @@ export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,editor
     <h2><Music2 size={17}/>{t('和弦详情','Chord details')}</h2>
     {chord?<><div className="current-chord" style={{'--chord-hue':chordColor(chord)}}><strong>{describe(chord.chord)}</strong><span>{stamp(chord.start,2)} – {stamp(chord.end,2)}</span></div>
       <dl><div><dt>{t('级数','Degree')}</dt><dd>{chord.roman_numeral||'—'}</dd></div>
-        <div><dt>{t('低音','Bass')}</dt><dd>{describe(chord.bass)||'—'}</dd></div>
+        <div><dt>{t('低音','Bass')}</dt><dd>{describe(chord.bass)||'—'}{chord.inferred_fields?.includes('bass') ? t('（推断）',' (inferred)') : ''}</dd></div>
         <div><dt>{t('分数','Score')}</dt><dd title={t('未经概率校准的识别分数','Uncalibrated recognition score')}>{chord.confidence==null?'—':chord.confidence.toFixed(2)}</dd></div>
       </dl>
       <div className="pitch-tags">{chord.notes?.map(n=><span key={n}>{describe(n)}</span>)}</div>
@@ -83,7 +83,7 @@ export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,editor
 
 export function Transport({audio,path,playback:p,duration,chord,t,hasNotes,scrub}) {
   return <div className="transport">
-    <audio ref={audio} src={'/api/v1'+path+'/audio'} preload="metadata"/>
+    <audio ref={audio} src={'/api/v1'+path+'/audio'} preload="metadata" onLoadedMetadata={p.applySeek} onSeeked={p.finishSeek}/>
     <div className="transport-play"><button className="play-button" aria-label={p.playing?t('暂停','Pause'):t('播放','Play')} onClick={p.toggle}>{p.playing?<Pause size={19}/>:<Play size={19}/>}</button>
       <span className="timecode">{stamp(p.time,2)} <span>/ {stamp(duration,2)}</span></span>
       <button className={'icon-button'+(p.loop?' on':'')} aria-label={t('循环播放','Loop playback')} aria-pressed={!!p.loop}

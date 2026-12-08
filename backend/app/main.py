@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import secrets
+import shutil
 import time
 from typing import Literal
 
@@ -24,7 +25,7 @@ from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 @asynccontextmanager
@@ -280,6 +281,8 @@ def edit(job_id, kind, body, user, db):
     if body.items is not None:
         items = []
         prior = 0.0
+        original_rows = old.payload if old and old.payload is not None else result[kind]
+        chord_metadata = {(entry["start"], entry["end"], entry["chord"]): entry for entry in original_rows} if kind == "chords" else {}
         for item in sorted(body.items, key=lambda row: (row.start, row.end)):
             if item.end - item.start < 0.001 or item.end > result["duration"] + .000001:
                 fail(422, "TIME_RANGE_INVALID")
@@ -287,7 +290,8 @@ def edit(job_id, kind, body, user, db):
                 if item.start < prior - 0.000001:
                     fail(422, "CHORD_OVERLAP")
                 try:
-                    items.append(parse(item.chord, item.start, item.end))
+                    unchanged = chord_metadata.get((item.start, item.end, item.chord))
+                    items.append(dict(unchanged) if unchanged else parse(item.chord, item.start, item.end))
                 except ValueError:
                     fail(422, "CHORD_INVALID")
                 prior = item.end
@@ -386,6 +390,26 @@ def delete_job(job_id: str, user=Depends(current), db=Depends(db_session)):
         db.execute(delete(Upload).where(Upload.audio_id == audio_row.id))
         paths.extend(collect_audio(db, audio_row))
     db.commit()
+    for path in paths:
+        path.unlink(missing_ok=True)
+
+
+@api.delete("/auth/data", status_code=204)
+def delete_all_data(user=Depends(current), db=Depends(db_session)):
+    lock_owner(db, user.id)
+    jobs = list(db.scalars(select(Job).where(Job.owner == user.id)))
+    if any(job.state in ACTIVE for job in jobs):
+        fail(409, "JOB_ACTIVE")
+    paths = [path for job in jobs for path in remove_job(db, job)]
+    uploads = list(db.scalars(select(Upload).where(Upload.owner == user.id)))
+    for upload in uploads:
+        db.delete(upload)
+    db.flush()
+    for audio in db.scalars(select(Audio).where(Audio.owner == user.id)):
+        paths.extend(collect_audio(db, audio))
+    db.commit()
+    for upload in uploads:
+        shutil.rmtree(ROOT / "uploads" / upload.id, ignore_errors=True)
     for path in paths:
         path.unlink(missing_ok=True)
 

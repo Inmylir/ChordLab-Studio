@@ -6,7 +6,16 @@ export function useTransport(audio, duration, notes, speed, report) {
   const [volume, setVolume] = useState(.8), [loop, setLoop] = useState(null);
   const anchor = useRef({time: 0, now: 0}), engine = useRef(null), master = useRef(null);
   const position = useRef(0), voices = useRef(new Map()), list = useRef(notes);
+  const pendingSeek = useRef(null);
   list.current = notes;
+  function applySeek() {
+    const node = audio.current;
+    if (node?.readyState && pendingSeek.current !== null) node.currentTime = pendingSeek.current;
+  }
+  function finishSeek() {
+    if (pendingSeek.current === null || !audio.current) return;
+    if (Math.abs(audio.current.currentTime - pendingSeek.current) < .17) pendingSeek.current = null;
+  }
   function release(voice) {
     const now = engine.current.currentTime;
     voice.gain.gain.setTargetAtTime(0, now, .015);
@@ -18,7 +27,8 @@ export function useTransport(audio, duration, notes, speed, report) {
   }
   function seek(value) {
     const next = Math.max(0, Math.min(duration, value));
-    if (audio.current?.readyState) audio.current.currentTime = next;
+    pendingSeek.current = next;
+    applySeek();
     position.current = next;
     anchor.current = {time: next, now: performance.now()};
     setTime(next);
@@ -29,7 +39,8 @@ export function useTransport(audio, duration, notes, speed, report) {
     if (position.current >= duration - .02) seek(loop?.[0] || 0);
     try {
       if (source === 'audio') {
-        if (audio.current.readyState) audio.current.currentTime = position.current;
+        pendingSeek.current = position.current;
+        applySeek();
         await audio.current.play();
       } else {
         const Context = window.AudioContext || window.webkitAudioContext;
@@ -55,7 +66,8 @@ export function useTransport(audio, duration, notes, speed, report) {
     let token;
     let updated = 0;
     function frame(now) {
-      let point = source === 'audio' ? audio.current.currentTime : anchor.current.time + (now - anchor.current.now) * rate / 1000;
+      finishSeek();
+      let point = source === 'audio' ? (pendingSeek.current ?? audio.current.currentTime) : anchor.current.time + (now - anchor.current.now) * rate / 1000;
       if (loop && loop[1] - loop[0] > .06 && point >= loop[1]) {
         seek(loop[0]); point = loop[0];
         if (source === 'audio' && audio.current.paused) audio.current.play().catch(report);
@@ -96,6 +108,6 @@ export function useTransport(audio, duration, notes, speed, report) {
     return () => {cancelAnimationFrame(token); silence();};
   }, [playing, rate, source, loop, duration]);
   useEffect(() => () => {silence(); engine.current?.close();}, []);
-  return {time, playing, source, rate, volume, loop, setLoop, setRate, setVolume, seek, toggle,
+  return {time, playing, source, rate, volume, loop, setLoop, setRate, setVolume, seek, toggle, applySeek, finishSeek,
     changeSource: value => {audio.current?.pause(); setPlaying(false); setSource(value); silence();}};
 }

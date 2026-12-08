@@ -179,6 +179,16 @@ function App() {
     catch (error) {notify(error);}
   }
 
+  async function removeAllAnalyses() {
+    if (!window.confirm(t('永久删除此账号的所有上传、分析和编辑记录？', 'Permanently delete all uploads, analyses and edits for this account?'))) return;
+    try {
+      await api('/auth/data', 'DELETE');
+      setHistory([]);
+      setMoreHistory(false);
+      setMessage(t('分析数据已删除。', 'Analysis data deleted.'));
+    } catch (error) {notify(error);}
+  }
+
   async function saveRetention(event) {
     event.preventDefault();
     const days = Number(new FormData(event.currentTarget).get('days'));
@@ -245,6 +255,7 @@ function App() {
             </section>
             <section className="panel settings-panel"><h2><ShieldCheck size={19}/>{t('数据保留','Data retention')}</h2>
               <form onSubmit={saveRetention}><label>{t('分析保留天数','Keep analyses for (days)')}<input name="days" type="number" min="1" max="365" defaultValue={user.retention_days}/></label><button className="secondary">{t('保存','Save')}</button></form>
+              <button className="secondary" onClick={removeAllAnalyses}>{t('删除我的全部分析数据','Delete all my analysis data')}</button>
               <div className="set-divider"/><button className="secondary" onClick={logout}><LogOut size={15}/>{t('退出登录','Sign out')}</button>
             </section>
             {user.admin && <section className="panel settings-panel"><h2><ShieldCheck size={19}/>{t('管理员','Administration')}</h2>

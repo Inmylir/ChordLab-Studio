@@ -68,6 +68,8 @@ def process_job(job_id, token):
 
     def checkpoint(stage=None):
         changes = {"stage": stage} if stage else {}
+        if stage:
+            LOG.info("Analysis %s stage: %s", job_id, stage)
         if worker_state(job_id, token, **changes) is not False:
             raise InterruptedError
 
@@ -244,6 +246,8 @@ def run_one(job_id, token):
             time.sleep(1)
     finally:
         stop_process(process)
+        if error == "WORKER_EXITED" and process.returncode == -signal.SIGKILL:
+            error = "WORKER_RESOURCE_LIMIT"
         with Session(engine) as db:
             db.execute(update(Job).where(Job.id == job_id, Job.lease == token)
                        .values(state=outcome, stage=outcome, error=error, lease=None, updated=time.time()))

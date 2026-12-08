@@ -43,6 +43,22 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   await expect.poll(async()=>Number(await page.getByLabel('播放位置').inputValue()),{timeout:8000}).toBeGreaterThan(Number(offset)+.05);
   await page.getByRole('button',{name:'暂停',exact:true}).click();
   await page.getByRole('button',{name:'放大时间轴'}).click();
+  const lines = () => page.evaluate(() => {
+    return ['.timeline-canvas','.piano-canvas'].map((selector,index) => {
+      const canvas = document.querySelector(selector);
+      const ratio = canvas.width / canvas.clientWidth;
+      const row = canvas.getContext('2d').getImageData(0,Math.round((index ? 4 : 73) * ratio),canvas.width,1).data;
+      for (let x = 0; x < canvas.width; x++) {
+        const i = x * 4;
+        if (row[i] === 240 && row[i+1] === 234 && row[i+2] === 255) return x / ratio;
+      }
+      return -200;
+    });
+  });
+  await expect.poll(async () => {
+    const [wave,piano] = await lines();
+    return wave >= 0 && piano >= 0 && Math.abs(wave-piano) <= 1;
+  }).toBe(true);
   await page.getByLabel('编辑和弦').fill('Cm7');
   await page.getByRole('button',{name:'应用编辑'}).click();
   await page.locator('.inspector').getByRole('button',{name:'保存',exact:true}).click();

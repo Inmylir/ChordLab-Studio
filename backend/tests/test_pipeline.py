@@ -1,6 +1,7 @@
 import hashlib
 from io import BytesIO
 from pathlib import Path
+import secrets
 import time
 from zipfile import ZipFile
 
@@ -11,7 +12,7 @@ import pytest
 import soundfile
 from sqlalchemy.orm import Session
 
-from app.audio import RATE, run_ffmpeg
+from app.audio import RATE, decode, run_ffmpeg
 from app.auth import PASSWORDS
 from app.db import CHUNK, Job, ROOT, User, engine
 from app.main import API, app
@@ -20,11 +21,12 @@ from app.worker import claim, process_job
 
 @pytest.fixture(scope="module")
 def client():
+    secret = secrets.token_urlsafe(24)
     with TestClient(app, headers={"Origin": "http://testserver"}) as client:
         with Session(engine) as db:
-            db.add(User(username="studio-admin", password=PASSWORDS.hash("admin-fixture-pass"), is_admin=True))
+            db.add(User(username="studio-admin", password=PASSWORDS.hash(secret), is_admin=True))
             db.commit()
-        login = client.post(API + "/auth/login", json={"username":"studio-admin","password":"admin-fixture-pass"})
+        login = client.post(API + "/auth/login", json={"username":"studio-admin","password":secret})
         assert login.status_code == 200
         yield client
 
@@ -76,9 +78,11 @@ def upload(client, file):
 
 
 @pytest.mark.parametrize("suffix", ["wav","mp3","flac","aac","m4a","ogg","aiff"])
-def test_upload_formats(client, samples, suffix):
+def test_upload_formats(client, samples, suffix, tmp_path):
     current = upload(client, samples / ("test." + suffix))
     assert current["audio_id"]
+    stored = ROOT / "audio" / current["audio_id"]
+    assert 15.9 <= decode(stored, tmp_path / "decoded.wav", 30, suffix) <= 16.1
 
 
 def test_pause_resume_and_bad_chunk(client, samples):
@@ -165,7 +169,7 @@ def test_analysis_real_dsp_and_access(client, samples):
     assert client.post(API+"/analysis", json=body).json()["cached"] is True
     invite = client.post(API+"/admin/invites").json()["invite"]
     with TestClient(app, headers={"Origin":"http://testserver"}) as other:
-        response = other.post(API+"/auth/register",json={"username":"other","password":"fixture-other-pass","invite":invite})
+        response = other.post(API+"/auth/register",json={"username":"other","password":secrets.token_urlsafe(24),"invite":invite})
         assert response.status_code == 201, response.text
         assert other.get(endpoint+"/audio").status_code == 404
         assert other.get(export_url).status_code == 404
@@ -190,3 +194,12 @@ def test_csrf_and_stale_job(client, samples):
     assert restored == id_ and token != new_token
     response = client.post(API+"/analysis/"+id_+"/cancel")
     assert response.json()["cancel"]
+    assert client.delete(API+"/auth/data").status_code == 409
+    with Session(engine) as db:
+        row = db.get(Job,id_)
+        row.state = "cancelled"
+        row.stage = "cancelled"
+        db.commit()
+    assert client.delete(API+"/auth/data").status_code == 204
+    assert client.get(API+"/history").json()["items"] == []
+    assert client.get(API+"/auth/me").status_code == 200

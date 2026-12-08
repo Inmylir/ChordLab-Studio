@@ -50,13 +50,16 @@ function ticks(start, span, width, paint) {
   }
 }
 
+const KEYBOARD_WIDTH = 46;
+
 export function Timeline({start, span, current, wave, chords, keys, sections, beats, selected, loop, seek, onChord,
                           onBoundary, onLoop, onHover, edit, pref, t, pan}) {
   const [ref, width] = useCanvas();
   const gesture = useRef(null);
   const [draft, setDraft] = useState(null);
   const h = 250;
-  const convert = time => (time - start) * width / span;
+  const chartWidth = Math.max(1, width - KEYBOARD_WIDTH);
+  const convert = time => KEYBOARD_WIDTH + (time - start) * chartWidth / span;
   const chordAt = time => chords.findIndex(c => c.start <= time && time < c.end);
   const inView = item => item.start < start + span && item.end > start;
 
@@ -65,8 +68,12 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
     const ctx = setup(ref.current, width, h);
     ctx.fillStyle = '#111219'; ctx.fillRect(0, 0, width, h);
     ctx.fillStyle = '#151620'; ctx.fillRect(0, 26, width, 42); ctx.fillRect(0, 196, width, h - 196);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(KEYBOARD_WIDTH, 0, chartWidth, h);
+    ctx.clip();
     ctx.font = '11px ui-monospace, monospace';
-    ticks(start, span, width, (time, unit) => {
+    ticks(start, span, chartWidth, (time, unit) => {
       const x = convert(time);
       line(ctx, x, 26, h, '#222330');
       ctx.fillStyle = '#9293a7';
@@ -88,7 +95,7 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
     const step = wave.step;
     const first = Math.max(0, Math.floor(start / step));
     const last = Math.min(peak.length, Math.ceil((start + span) / step));
-    const max = Math.max(1, (last - first) / width);
+    const max = Math.max(1, (last - first) / chartWidth);
     ctx.strokeStyle = '#a89af5'; ctx.beginPath();
     for (let i = first; i < last; i += max) {
       const index = Math.floor(i), offset = Math.min(last, Math.max(index + 1, Math.ceil(i + max)));
@@ -104,7 +111,7 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
       const idx = chordIndex++;
       const row = draft && draft.idx === idx ? {...chord, [draft.edge]: draft.time} : chord;
       if (!inView(row)) continue;
-      const x = Math.max(0, convert(row.start)), width = Math.max(1, convert(row.end) - x);
+      const x = Math.max(KEYBOARD_WIDTH, convert(row.start)), width = Math.max(1, convert(row.end) - x);
       const active = chord.start <= current && current < chord.end;
       const hue = chordColor(chord);
       ctx.fillStyle = 'hsl(' + hue + ' 43% ' + (active ? 43 : 26) + '%)';
@@ -124,7 +131,7 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
     }
     for (const item of keys) {
       if (!inView(item)) continue;
-      const x = Math.max(0, convert(item.start));
+      const x = Math.max(KEYBOARD_WIDTH, convert(item.start));
       const w = Math.max(1, Math.min(width, convert(item.end)) - x);
       ctx.fillStyle = item.name ? '#253146' : '#242632'; ctx.fillRect(x + 1, 201, w - 2, 20);
       if (w > 55) {
@@ -135,7 +142,7 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
     }
     for (const item of sections) {
       if (!inView(item)) continue;
-      const x = Math.max(0, convert(item.start));
+      const x = Math.max(KEYBOARD_WIDTH, convert(item.start));
       const w = Math.max(1, Math.min(width, convert(item.end)) - x);
       ctx.fillStyle = '#22272c'; ctx.fillRect(x + 1, 225, w - 2, 19);
       if (w > 62) {ctx.fillStyle = '#a3bbba'; ctx.font = '10px system-ui'; ctx.fillText(item.label, x + 7, 238);}
@@ -145,13 +152,21 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
       ctx.fillStyle = '#8271e72a'; ctx.fillRect(a, 68, b - a, 127);
       line(ctx, a, 68, 196, '#a89af5'); line(ctx, b, 68, 196, '#a89af5');
     }
-    if (current >= start && current <= start + span) line(ctx, convert(current), 25, h, '#f0eaff');
+    if (current >= start && current <= start + span) {ctx.fillStyle='#f0eaff';ctx.fillRect(Math.round(convert(current)),25,1,h-25);}
+    ctx.restore();
+    ctx.fillStyle = '#1d1f2c';
+    ctx.fillRect(0, 0, KEYBOARD_WIDTH - 1, h);
+    ctx.fillStyle = '#a3a4b9';
+    ctx.font = '10px system-ui';
+    for (const [label, y] of [[t('时间','Time'),17],[t('和弦','Chord'),52],[t('波形','Wave'),130],[t('调性','Key'),215],[t('段落','Part'),239]]) {
+      ctx.fillText(label, 6, y);
+    }
   }, [width, start, span, current, wave, chords, keys, sections, beats, selected, loop, draft, pref, t]);
 
   function position(e) {
     const box = ref.current.getBoundingClientRect();
     const x = e.clientX - box.left, y = e.clientY - box.top;
-    return {x, y, time: start + Math.max(0, Math.min(width, x)) / width * span};
+    return {x, y, time: start + Math.max(0, Math.min(chartWidth, x - KEYBOARD_WIDTH)) / chartWidth * span};
   }
   function pointerDown(e) {
     const p = position(e);
@@ -215,7 +230,7 @@ export function PianoRoll({start, span, time, notes, selection, onSelect, onUpda
   const [low, setLow] = useState(48);
   const [scratch, setScratch] = useState(null);
   const gesture = useRef(null);
-  const labelWidth = 46;
+  const labelWidth = KEYBOARD_WIDTH;
   const h = 258;
   const rollWidth = Math.max(1, width - labelWidth);
   const count = Math.floor(h / rowSize);
@@ -250,7 +265,7 @@ export function PianoRoll({start, span, time, notes, selection, onSelect, onUpda
       ctx.fillRect(x, y + 1, w, rowSize - 3);
       if (selection === n.index) {ctx.strokeStyle = '#f1e9ff'; ctx.strokeRect(x + .5, y + 1.5, w - 1, rowSize - 4);}
     }
-    if (time >= start && time <= start + span) line(ctx, convert(time), 0, h, '#f0eaff');
+    if (time >= start && time <= start + span) {ctx.fillStyle='#f0eaff';ctx.fillRect(Math.round(convert(time)),0,1,h);}
     ctx.restore();
   }, [width, low, rowSize, start, span, time, notes, selection, scratch]);
 

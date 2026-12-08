@@ -26,3 +26,7 @@ docker compose exec api python -m app.cli create-admin studio-admin
 - `bash scripts/restore.sh --replace-chordlab-data /path/to/backup` 会先保存当前实例，再替换 ChordLab 数据。只在维护窗口执行。恢复测试应先使用隔离实例。
 - Git 发布可用 `bash scripts/update.sh <commit-or-tag>` 更新，`bash scripts/rollback.sh` 恢复上次代码。两者复用持久卷。任意有状态 schema 迁移应在发布前单独实施和验证。
 - 通过测试用户和有权使用的录音运行 `python scripts/smoke.py --target https://chord.example.com --user studio-admin --audio /path/to/file.wav`。默认从终端交互读取密码。
+
+## 使用归档发布
+
+腾讯云实例使用独立归档发布。先核对新归档 SHA-256，保存现有版本归档并运行备份。将已验证的新归档解压到 `/opt/chordlab`，保留实例的 `.env` 和 `secrets/`，再运行 `bash scripts/deploy.sh`。要回滚代码，使用相同流程解压上一次验证通过的发布归档并重建。若发布涉及 schema 迁移，在隔离环境验证数据恢复后再按恢复流程处理。

@@ -95,13 +95,49 @@ def annotate(chords, key_segments):
             chord["theory"].append({"type": kind, "inferred": True})
 
 
+def tempo_curve(onset):
+    # Estimate tempo on bounded windows. Building a full tempogram for 30 minutes
+    # otherwise creates a frequency-by-time matrix hundreds of MB in size.
+    step = round(12 / STEP)
+    half_window = round(12 / STEP)
+    min_lag = max(1, round(60 / (250 * STEP)))
+    max_lag = round(60 / (42 * STEP))
+    lags = np.arange(min_lag, max_lag + 1)
+    candidates = 60 / (lags * STEP)
+    centers, estimates = [], []
+    for center in range(0, len(onset), step):
+        window = onset[max(0, center - half_window):center + half_window]
+        if len(window) < max_lag * 2:
+            continue
+        envelope = (window - window.mean()) * np.hanning(len(window))
+        autocorrelation = librosa.autocorrelate(envelope, max_size=max_lag + 1)
+        if autocorrelation[0] <= 1e-8:
+            continue
+        similarity = autocorrelation[lags] / autocorrelation[0]
+        prior = np.exp(-0.5 * (np.log2(candidates / 112) / .75) ** 2)
+        winner = int(np.argmax(similarity * prior))
+        if similarity[winner] < .12:
+            continue
+        centers.append(center)
+        estimates.append(candidates[winner])
+    if not estimates:
+        return None
+    if len(estimates) >= 3:
+        from scipy.ndimage import median_filter
+        estimates = median_filter(estimates, size=3, mode="nearest")
+    return np.interp(np.arange(len(onset)), centers, estimates)
+
+
 def rhythm(features, duration):
     onset = features.onset
     fallback = {"bpm": None, "meter": None, "meter_confidence": None, "beats": [], "tempo_changes": [],
                 "status": "uncertain"}
     if duration < 3 or np.percentile(onset, 95) < 0.012:
         return fallback
-    tempo, frames = librosa.beat.beat_track(onset_envelope=onset, sr=RATE, hop_length=HOP, trim=False)
+    tempo = tempo_curve(onset)
+    if tempo is None:
+        return fallback
+    _, frames = librosa.beat.beat_track(onset_envelope=onset, sr=RATE, hop_length=HOP, bpm=tempo, trim=False)
     if len(frames) < 5:
         return fallback
     times = frames * STEP
@@ -110,7 +146,7 @@ def rhythm(features, duration):
         return fallback
     frames = frames[:len(times)]
     gaps = np.diff(times)
-    bpm = float(np.asarray(tempo).ravel()[0])
+    bpm = float(60 / np.median(gaps))
     accent = np.array([np.max(features.accent[max(0, p - 3):p + 4]) for p in frames])
     best = []
     for numerator in (2, 3, 4, 5, 6, 7):
