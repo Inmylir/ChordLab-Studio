@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import Text, cast, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,7 +26,7 @@ from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 ANALYSIS_REVISION = "0.1.4"
 
 
@@ -271,15 +271,33 @@ def selected(db, job, result, kind, source):
     return {"version": version, "items": result[key]}
 
 
-@api.get("/analysis/{job_id}/{kind}")
+@api.get("/analysis/{job_id}/{kind}", response_class=JSONResponse)
 def data(job_id: str, kind: Literal["waveform", "chords", "keys", "beats", "structure", "notes"],
          source: Literal["edited", "raw", "optimized"] = "edited", user=Depends(current), db=Depends(db_session)):
     job = owned_job(db, job_id, user)
+    if job.state != "complete":
+        fail(409, "ANALYSIS_NOT_READY")
+    version = 0
+    edited = None
+    if source == "edited" and kind in {"chords", "notes"}:
+        statement = select(Revision.sequence, cast(Revision.payload, Text)).where(
+            Revision.job_id == job.id, Revision.kind == kind,
+        ).order_by(Revision.sequence.desc()).limit(1)
+        revision = db.execute(statement).one_or_none()
+        if revision:
+            version, edited = revision
+    if edited is None or edited == "null":
+        key = "raw_chords" if source == "raw" and kind == "chords" else "rhythm" if kind == "beats" else kind
+        # Casting the database-generated JSON fragment to text skips building a Python object per note.
+        row = db.execute(select(cast(Result.payload[key], Text)).where(Result.id == job.id)).one_or_none()
+        if row is None:
+            fail(409, "ANALYSIS_NOT_READY")
+        items = row[0] if row[0] is not None else "null"
+    else:
+        items = edited
     if kind in {"chords", "notes"}:
-        key = "raw_chords" if source == "raw" and kind == "chords" else kind
-        return selected(db, job, result_fields(db, job, key), kind, source)
-    key = "rhythm" if kind == "beats" else kind
-    return result_fields(db, job, key)[key]
+        items = f'{{"version":{version},"items":{items}}}'
+    return Response(items, media_type="application/json")
 
 
 def edit(job_id, kind, body, user, db):

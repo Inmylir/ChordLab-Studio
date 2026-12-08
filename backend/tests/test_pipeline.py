@@ -151,16 +151,28 @@ def test_analysis_real_dsp_and_access(client, samples):
     assert edit.status_code == 200 and edit.json()["items"][0]["chord"] == "Cm7"
     assert client.patch(endpoint+"/chords", json={"version":0,"items":changed}).status_code == 409
     assert client.patch(endpoint+"/chords", json={"version":1,"items":None}).json()["items"] == chords["items"]
-    notes = client.get(endpoint+"/notes").json()
+    assert client.get(endpoint+"/chords").json() == {"version": 2, "items": chords["items"]}
+    notes_response = client.get(endpoint+"/notes")
+    assert notes_response.headers["content-type"] == "application/json"
+    assert notes_response.headers["cache-control"] == "private, no-store"
+    notes = notes_response.json()
+    original_velocity = notes["items"][0]["velocity"]
     assert len({n["pitch"] for n in notes["items"]}) >= 5
     assert any(a["pitch"] != b["pitch"] and b["start"] < a["end"]
                for a,b in zip(notes["items"],notes["items"][1:]))
     first_note = notes["items"][0]
-    first_note["velocity"] = 77
+    changed_velocity = 77 if original_velocity != 77 else 78
+    first_note["velocity"] = changed_velocity
     edited_notes = client.patch(endpoint+"/notes", json=notes)
     assert edited_notes.status_code == 200, edited_notes.text
-    assert any(n["velocity"] == 77 and n["start"] == first_note["start"] and n["pitch"] == first_note["pitch"]
+    assert any(n["velocity"] == changed_velocity and n["start"] == first_note["start"] and n["pitch"] == first_note["pitch"]
                for n in edited_notes.json()["items"])
+    assert client.get(endpoint+"/notes").json() == edited_notes.json()
+    assert client.get(endpoint+"/notes?source=optimized").json()["items"][0]["velocity"] == original_velocity
+    assert client.patch(endpoint+"/notes", json={"version":1,"items":[]}).status_code == 200
+    assert client.get(endpoint+"/notes").json() == {"version": 2, "items": []}
+    assert client.patch(endpoint+"/notes", json={"version":2,"items":None}).status_code == 200
+    assert client.get(endpoint+"/notes").json()["items"][0]["velocity"] == original_velocity
     export_url = midi_from_response(client, endpoint, {"midi":"transcription"})
     midi_from_response(client, endpoint, {"midi":"chords","style":"arpeggio","voicing":"smooth"})
     bundle = client.post(endpoint+"/export",json={"format":"zip"}).json()
