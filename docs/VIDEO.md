@@ -17,3 +17,8 @@
 ## 上游来源
 
 核对 DownVid 的 MIT 许可及 `app/internal/download/ytdlp_args.go` 后，采用其 yt-dlp 优先选音轨和 FFmpeg 提取音频的方式。ChordLab 使用独立实现约束服务器网络访问、任务状态和存储。[DownVid 源码](https://github.com/Downvid/downvid/tree/f1aae927c9e28e250fce5a5d5dcc13fbeb83e4cd) · [DownVid MIT 许可](https://github.com/Downvid/downvid/blob/main/LICENSE) · [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+
+
+## 腾讯云来源实测
+
+Blender Video 的公开影片完成了提取、识别和导出链路。同一腾讯云出口请求哔哩哔哩样本时收到 412，YouTube 样本要求登录验证，Wikimedia 样本触发限流。哔哩哔哩与 Wikimedia 样本在本地的真实解析已通过。系统在显示来源状态后回收失败抓取的临时文件，文件上传仍可继续。

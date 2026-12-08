@@ -50,3 +50,9 @@ Docker 事件确认 0.1.4 的 API 因 OOM 退出（137）。0.1.5 的实测结�
 | 30 分钟真实录音循环 | 136.37 秒 | 15,478 | 通过 |
 
 均验证分片上传、HTTP Range、和弦及波形结果和标准 MIDI 下载。容器 cgroup 峰值为 Worker 529,154,048 字节（504.6 MiB）、API 257,912,832 字节（246.0 MiB），两者 OOM kill 计数为 0，API 重启次数为 0。此测试在腾讯云回环源站执行。
+
+## v0.2.1 视频链接与长音频回归
+
+腾讯云使用 Blender Video 主站的公开影片 Caminandes 3: Llamigos（Blender Foundation，CC BY），31.61 秒完成 150.14 秒视频的提取、分析、HTTP Range、MIDI 下载及未登录摘要读取，产生 94 个和弦区间。该片用于端到端功能验证，未计入基准准确率。[Blender Video](https://video.blender.org/w/5ruRYckTcQMTMQvyqMnVsr) · [Blender Studio 许可说明](https://studio.blender.org/blog/caminandes-3-caminandes-on-creative-commons-blog/)
+
+同一发布版的 30 分钟真实录音循环样本用时 139.40 秒，四路并读与 15,478 音符的 MIDI 下载均通过。cgroup 记录的峰值为 Worker 530,608,128 字节、API 235,917,312 字节、提取器 148,008,960 字节。三者 OOM kill 计数均为 0，API 重启 0 次。
