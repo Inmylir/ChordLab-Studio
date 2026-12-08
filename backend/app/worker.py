@@ -1,5 +1,6 @@
 """Durable queue runner. A fresh bounded subprocess owns each unit of inference."""
 import argparse
+import gc
 import logging
 import os
 from pathlib import Path
@@ -62,9 +63,9 @@ def heartbeat():
 def process_job(job_id, token):
     from .audio import AudioError, decode, peaks, playback
     from .chords import VERSION, extract, recognize
-    from .btc_onnx import BTC_VERSION, available, predict
+    from .btc_onnx import BTC_VERSION, available, load_model, predict
     from .theory import annotate, keys, rhythm, structure
-    from .transcription import MODEL_VERSION, projection, transcribe
+    from .transcription import MODEL_VERSION, projection, refine_inversions, transcribe
 
     def checkpoint(stage=None):
         changes = {"stage": stage} if stage else {}
@@ -98,23 +99,41 @@ def process_job(job_id, token):
             waveform = peaks(mono)
             checkpoint("features")
             features = extract(mono, options["mode"], checkpoint)
+            checkpoint("theory")
+            whole_key, key_segments = keys(features, duration)
+            beat_info = rhythm(features, duration)
+            sections = structure(features, duration)
             checkpoint("chords")
             chord_model = VERSION
             model_warnings = []
-            if options["mode"] != "quick" and available():
-                chords, raw = predict(mono, duration, features.bass, options["smooth"], checkpoint)
-                chord_model = BTC_VERSION
+            wanted = options.get("engine", "auto")
+            variant = wanted
+            if wanted == "auto":
+                can_fuse = options["mode"] == "standard" and available("btc-large") and available("btc-cl-int8")
+                variant = "fusion" if can_fuse else "temporal"
+            required = {
+                "classic": ("btc-large",),
+                "temporal": ("btc-large",),
+                "fusion": ("btc-large", "btc-cl-int8"),
+                "ensemble": ("btc-cl-int8", "chordnet-2e1d-int8"),
+            }.get(variant, (variant,))
+            ready = all(available(name) for name in required)
+            if options["mode"] != "quick" and ready:
+                try:
+                    chords, raw = predict(mono, duration, features.bass, options["smooth"], checkpoint,
+                                          variant=variant, beats=beat_info["beats"], keys=key_segments,
+                                          harmonic=options["mode"] == "high")
+                finally:
+                    load_model.cache_clear()
+                versions = {"classic": BTC_VERSION, "temporal": BTC_VERSION + "-temporal",
+                            "fusion": "btc-ismir19-btc-cl-int8-fusion"}
+                chord_model = versions.get(variant, "chordmini-" + variant)
             else:
                 chords, raw = recognize(features, duration, options["mode"], options["smooth"])
                 if options["mode"] != "quick":
                     model_warnings.append("BTC_MODEL_MISSING")
-            checkpoint("theory")
-            whole_key, key_segments = keys(features, duration)
-            annotate(chords, key_segments)
-            if raw is not chords:
-                annotate(raw, key_segments)
-            beat_info = rhythm(features, duration)
-            sections = structure(features, duration)
+            del features
+            gc.collect()
             notes, warnings, midi_state = [], model_warnings, "disabled"
             if options["transcribe"]:
                 checkpoint("transcribe")
@@ -127,6 +146,11 @@ def process_job(job_id, token):
                     LOG.exception("Transcription failed for %s", job_id)
                     warnings.append("MIDI_FAILED")
                     midi_state = "failed"
+            if notes and options["mode"] == "high" and options["smooth"]:
+                chords = refine_inversions(chords, projection(notes, "bass"))
+            annotate(chords, key_segments)
+            if raw is not chords:
+                annotate(raw, key_segments)
             checkpoint("publish")
         payload = {
             "duration": round(duration, 6), "waveform": waveform, "chords": chords, "raw_chords": raw,

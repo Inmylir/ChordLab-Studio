@@ -1,0 +1,99 @@
+"""Bounded overlap-add and timing-aware decoding for chord classifiers."""
+
+import numpy as np
+from scipy.ndimage import gaussian_filter1d
+
+from .chord_symbols import FLATS, NAMES, QUALITIES
+
+MAJOR = frozenset((0, 2, 4, 5, 7, 9, 11))
+MINOR = frozenset((0, 2, 3, 5, 7, 8, 10, 11))
+
+
+def overlap_logits(features, infer, frames=108, hop=54):
+    """Run one window at a time, retaining only its weighted sum and denominator."""
+    if not 1 <= hop <= frames or not len(features):
+        raise ValueError("Invalid feature window")
+    weights = .15 + .85 * np.hanning(frames).astype(np.float32)
+    denominator = np.zeros(len(features), dtype=np.float32)
+    result = None
+    for start in range(0, len(features), hop):
+        window = features[start:start + frames]
+        length = len(window)
+        padded = np.pad(window, ((0, frames - length), (0, 0)), mode="constant")
+        prediction = infer(padded)
+        if result is None:
+            result = np.zeros((len(features), prediction.shape[-1]), dtype=np.float32)
+        result[start:start + length] += prediction[:length] * weights[:length, None]
+        denominator[start:start + length] += weights[:length]
+        if start + length == len(features):
+            break
+    np.divide(result, denominator[:, None], out=result)
+    return result
+
+
+def lower_penalties(penalties, times, points, cost, tolerance):
+    if not len(points):
+        return
+    beats = np.asarray(points, dtype=np.float64)
+    right = np.searchsorted(beats, times)
+    after = np.minimum(right, len(beats) - 1)
+    before = np.maximum(0, right - 1)
+    near = np.minimum(abs(times - beats[before]), abs(times - beats[after])) <= tolerance
+    penalties[near] = cost
+
+
+def scale_compatibility(symbol, tonic, scale):
+    root, _, quality = symbol.partition(":")
+    root = FLATS.get(root, root)
+    if root not in NAMES:
+        return False
+    lookup = {spec[2]: spec[1] for spec in QUALITIES.values()}
+    offsets = lookup.get(quality or "maj")
+    if offsets is None:
+        return False
+    return all((NAMES.index(root) + interval - tonic) % 12 in scale for interval in offsets[:3])
+
+
+def temporal_path(logits, labels, step, beat_events=(), key_segments=(), smoothing=.6,
+                  switch_cost=1.75, key_weight=.10):
+    """Uniform-cost Viterbi. Musical context can lower costs and bias emissions softly."""
+    count, classes = logits.shape
+    times = np.arange(count) * step
+    penalties = np.full(count, switch_cost, dtype=np.float32)
+    lower_penalties(penalties, times, [b["time"] for b in beat_events], switch_cost * .55, .085)
+    lower_penalties(penalties, times, [b["time"] for b in beat_events if b["downbeat"]], switch_cost * .36, .085)
+    emissions = gaussian_filter1d(logits, smoothing, axis=0, mode="nearest") if smoothing > 0 else logits.copy()
+    for key in key_segments:
+        root = FLATS.get(key["root"], key["root"])
+        if root not in NAMES or key["confidence"] < .065:
+            continue
+        scale = MINOR if key["mode"] == "minor" else MAJOR
+        compatible = [i for i, label in enumerate(labels) if scale_compatibility(label, NAMES.index(root), scale)]
+        lo, hi = np.searchsorted(times, (key["start"], key["end"]))
+        emissions[lo:hi, compatible] += key_weight
+
+    back = np.empty((count, classes), dtype=np.int16)
+    prev = emissions[0].copy()
+    states = np.arange(classes, dtype=np.int16)
+    for index in range(1, count):
+        source = int(prev.argmax())
+        alternate = prev[source] - penalties[index]
+        switch = alternate > prev
+        back[index] = np.where(switch, source, states)
+        prev = emissions[index] + np.maximum(prev, alternate)
+        prev -= prev.max()
+    path = np.empty(count, dtype=np.int16)
+    path[-1] = prev.argmax()
+    for index in range(count - 1, 0, -1):
+        path[index - 1] = back[index, path[index]]
+    return path
+
+def blend(primary, primary_labels, secondary, secondary_labels, weight=.55):
+    if primary.shape != secondary.shape or set(primary_labels) != set(secondary_labels):
+        raise ValueError("Ensemble models must share a time grid and label vocabulary")
+    order = {label: index for index, label in enumerate(secondary_labels)}
+    if list(primary_labels) != list(secondary_labels):
+        secondary = secondary[:, [order[label] for label in primary_labels]]
+    primary *= np.float32(weight)
+    primary += secondary * np.float32(1 - weight)
+    return primary

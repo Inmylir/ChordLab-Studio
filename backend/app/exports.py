@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo
 
-from .chords import NAMES, lab_label
+from .chord_symbols import NAMES, QUALITIES, lab_label
 from .transcription import projection
 
 TICKS = 960
@@ -24,7 +24,6 @@ def chord_notes(chords, options):
         bass = NAMES.index(chord["bass"])
         base = (options.octave + 1) * 12 + root
         stem = chord["chord"].split("/")[0][len(chord["root"]):]
-        from .chords import QUALITIES
         offsets = QUALITIES[stem][1]
         pitches = [base + offset for offset in offsets]
         if options.voicing != "root" and bass != root:
@@ -125,8 +124,6 @@ def midi_data(payload, chords, notes, options):
                 if previous:
                     previous[1] = min(previous[1], start)
                 previous = [start, end, note]
-                if not isinstance(notes, list):
-                    raise TypeError
                 timed.append(previous)
         messages = []
         for start, end, note in timed:

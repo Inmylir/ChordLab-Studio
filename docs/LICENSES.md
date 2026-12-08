@@ -11,3 +11,5 @@
 | FastAPI、SQLAlchemy、ONNX Runtime、React、Vite、hash-wasm | MIT。Lucide 使用 ISC，Mido 使用 MIT，argon2-cffi 使用 MIT。[ONNX Runtime](https://github.com/microsoft/onnxruntime) · [Lucide](https://github.com/lucide-icons/lucide) |
 | FFmpeg | 运行镜像使用 Debian 提供的编译构建，具体启用组件与版权清单随系统包分发。[Debian FFmpeg](https://packages.debian.org/bookworm/ffmpeg) |
 | GuitarSet | CC BY 4.0。Qingyang Xi 等，`10.5281/zenodo.3371780`。仅用于测试。Git 不包含测试音频和标注归档。[GuitarSet](https://zenodo.org/records/3371780) |
+
+| ChordMini BTC-CL 与 ChordNet 2E1D | 固定 MIT 上游提交 `aa6e3a8d7b017f082fd2aaff9329d5c26af49c03`，原始权重和 ONNX 校验值存于模型 JSON。重新制作的 ONNX 与上游 MIT 声明一同分发。[上游](https://github.com/ptnghia-j/ChordMini) · [许可证副本](../model-configs/ChordMini-LICENSE.txt) |

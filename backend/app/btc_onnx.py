@@ -12,11 +12,15 @@ from scipy.special import softmax
 import soundfile as sf
 
 from .audio import RATE
-from .chords import FLATS, NAMES, QUALITIES, STEP, parse
+from .chord_symbols import FLATS, NAMES, QUALITIES, parse
+from .chords import STEP
+from .chord_postprocess import blend, overlap_logits, temporal_path
 
 BTC_VERSION = "btc-large-ismir19-onnx"
 FRAME_COUNT = 108
 TIME_STEP = 10 / FRAME_COUNT
+FEATURE_HOP = 2048
+FEATURE_STEP = FEATURE_HOP / RATE
 SUFFIXES = {v[2]: key for key, v in QUALITIES.items()}
 SUFFIXES["minmaj7"] = "mMaj7"
 
@@ -26,22 +30,24 @@ def model_root():
     return Path(os.getenv("CHORDLAB_MODEL_PATH", str(default)))
 
 
-def available():
-    return (model_root() / "btc-large.onnx").is_file()
+def available(name="btc-large"):
+    root = model_root()
+    return (root / f"{name}.onnx").is_file() and (root / f"{name}.json").is_file()
 
 
 @lru_cache(maxsize=1)
-def load_model():
+def load_model(name="btc-large"):
     import onnxruntime as ort
 
     folder = model_root()
-    props = json.loads((folder / "btc-large.json").read_text(encoding="utf8"))
-    blob = (folder / "btc-large.onnx").read_bytes()
+    props = json.loads((folder / f"{name}.json").read_text(encoding="utf8"))
+    blob = (folder / f"{name}.onnx").read_bytes()
     if not props.get("onnx_sha256") or sha256(blob).hexdigest() != props["onnx_sha256"]:
-        raise ValueError("BTC_CHECKSUM_INVALID")
+        raise ValueError("CHORD_MODEL_CHECKSUM_INVALID")
     options = ort.SessionOptions()
     options.intra_op_num_threads = int(os.getenv("CHORDLAB_MODEL_THREADS", "1"))
     options.inter_op_num_threads = 1
+    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     return ort.InferenceSession(blob, options, providers=["CPUExecutionProvider"]), props
 
 
@@ -61,6 +67,48 @@ def logits(path, checkpoint=lambda: None):
     return np.concatenate(result), config["labels"]
 
 
+def aligned_features(path, config, tuning=False, harmonic=False, checkpoint=lambda: None):
+    """Extract CQT on a continuous sample clock while bounding temporary spectra."""
+    block_frames = 320
+    padding = 36
+    matrices = []
+    with sf.SoundFile(path) as audio:
+        if tuning:
+            audio.seek(max(0, min(audio.frames // 4, audio.frames - RATE * 8)))
+            sample = audio.read(RATE * 8, dtype="float32")
+            offset = float(librosa.estimate_tuning(y=sample, sr=RATE, bins_per_octave=24)) if np.max(np.abs(sample)) > 1e-4 else 0
+        else:
+            offset = None  # Upstream CQT resolves tuning itself from the supplied chunk.
+        total = (audio.frames + FEATURE_HOP - 1) // FEATURE_HOP
+        for index in range(0, total, block_frames):
+            checkpoint()
+            begin = max(0, index - padding)
+            end = min(total, index + block_frames + padding)
+            audio.seek(begin * FEATURE_HOP)
+            samples = audio.read((end - begin) * FEATURE_HOP, dtype="float32")
+            if len(samples) < 512:
+                samples = np.pad(samples, (0, 512 - len(samples)))
+            if harmonic and len(samples) >= 2048:
+                samples = librosa.effects.harmonic(samples, margin=1.5)
+            spectrum = librosa.cqt(samples, sr=RATE, n_bins=144, bins_per_octave=24,
+                                   hop_length=FEATURE_HOP, tuning=offset)
+            lo = index - begin
+            span = min(block_frames, total - index)
+            magnitude = np.abs(spectrum[:, lo:lo+span]).T
+            matrix = (np.log(magnitude + 1e-6) - config["mean"]) / config["std"]
+            matrices.append(matrix.astype(np.float32, copy=False))
+    return np.concatenate(matrices)
+
+
+def experimental_logits(path, tuning, harmonic, checkpoint, model="btc-large"):
+    network, config = load_model(model)
+    features = aligned_features(path, config, tuning, harmonic, checkpoint)
+    def infer(window):
+        checkpoint()
+        return network.run(["logits"], {"features": window[None, ...]})[0][0]
+    return overlap_logits(features, infer, FRAME_COUNT), config["labels"]
+
+
 def display(symbol):
     if symbol in {"N", "X"}:
         return "N"
@@ -68,11 +116,49 @@ def display(symbol):
     return FLATS.get(root, root) + SUFFIXES.get(quality, "")
 
 
-def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None):
-    matrix, labels = logits(path, checkpoint)
-    limit = min(len(matrix), int(np.ceil(duration / TIME_STEP)))
-    matrix = softmax(matrix[:limit], axis=1)
-    best = matrix.argmax(axis=1)
+def canonical_labels(labels):
+    """Align sharp and flat spellings without merging the N and X classifier states."""
+    return [label if label in {"N", "X"} else display(label) for label in labels]
+
+
+def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, variant="classic",
+            beats=(), keys=(), harmonic=False):
+    if variant == "classic":
+        matrix, labels = logits(path, checkpoint)
+        step = TIME_STEP
+    else:
+        sources = {
+            "btc-cl": "btc-cl", "btc-cl-int8": "btc-cl-int8", "chordnet-2e1d": "chordnet-2e1d",
+            "chordnet-2e1d-int8": "chordnet-2e1d-int8", "ensemble": "btc-cl-int8",
+        }
+        model = sources.get(variant, "btc-large")
+        matrix, labels = experimental_logits(path, variant != "overlap", harmonic, checkpoint, model)
+        if variant in {"ensemble", "fusion"}:
+            load_model.cache_clear()
+            secondary = "btc-cl-int8" if variant == "fusion" else "chordnet-2e1d-int8"
+            extra, extra_labels = experimental_logits(path, True, harmonic, checkpoint, secondary)
+            matrix = blend(matrix, canonical_labels(labels), extra, canonical_labels(extra_labels))
+            del extra
+        step = FEATURE_STEP
+    limit = min(len(matrix), int(np.ceil(duration / step)))
+    matrix = matrix[:limit]
+    winner = matrix.argmax(axis=1)
+    if smooth and variant not in {"classic", "overlap", "tuned"}:
+        optimized = temporal_path(matrix, labels, step, beats, keys)
+    else:
+        optimized = winner
+    probabilities = softmax(matrix, axis=1)
+    source = "btc_native" if variant in {"classic", "overlap", "tuned", "temporal"} else variant
+    rows = compose_segments(winner, probabilities, labels, step, duration, source)
+    decoded = rows if optimized is winner else compose_segments(optimized, probabilities, labels, step, duration, source)
+    if bass is None or not smooth:
+        return decoded, rows
+    return refine_bass(decoded, bass), rows
+
+
+def compose_segments(best, matrix, labels, step, duration, source):
+    best = best.copy()
+    limit = len(best)
     unknown = labels.index("X")
     best[best == unknown] = labels.index("N")
     priors = [display(label) for label in labels]
@@ -80,8 +166,8 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None):
     cursor = 0
     for prediction, same in groupby(best):
         end = cursor + sum(1 for _ in same)
-        s = cursor * TIME_STEP
-        e = duration if end == limit else min(duration, end * TIME_STEP)
+        s = cursor * step
+        e = duration if end == limit else min(duration, end * step)
         if e <= s:
             break
         average = matrix[cursor:end].mean(0)
@@ -96,10 +182,12 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None):
                 if len(other) == 3:
                     break
         rows.append(parse(choice, s, e, alternatives=other, confidence=round(float(average[prediction]), 5),
-                          confidence_type="uncalibrated_model_softmax", source="btc_native", inferred_fields=[]))
+                          confidence_type="uncalibrated_model_softmax", source=source, inferred_fields=[]))
         cursor = end
-    if bass is None or not smooth:
-        return rows, rows
+    return rows
+
+
+def refine_bass(rows, bass):
     refined = [dict(row) for row in rows]
     for row in refined:
         if not row["root"] or row["end"] - row["start"] < .28:
@@ -115,4 +203,4 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None):
             row["bass"] = NAMES[peak]
             row["chord"] += "/" + row["bass"]
             row["inferred_fields"] = ["bass"]
-    return refined, rows
+    return refined

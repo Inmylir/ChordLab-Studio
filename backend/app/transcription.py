@@ -3,9 +3,6 @@ from functools import lru_cache
 from importlib.resources import files
 import os
 
-import numpy as np
-import soundfile as sf
-
 from .audio import BLOCK_SAMPLES, RATE
 
 MODEL_VERSION = "basic-pitch-0.4.0-icassp2022-onnx"
@@ -26,6 +23,8 @@ def session():
 
 
 def transcribe(path, duration, checkpoint=lambda: None, track="transcription"):
+    import numpy as np
+    import soundfile as sf
     from basic_pitch.constants import AUDIO_N_SAMPLES, FFT_HOP
     from basic_pitch.inference import unwrap_output, window_audio_file
     from basic_pitch.note_creation import model_output_to_notes
@@ -83,3 +82,33 @@ def projection(notes, kind):
                 picked[-1]["end"] = note["start"]
             picked.append(dict(note, track=kind))
     return picked
+
+def refine_inversions(chords, bass):
+    """Add a bass hypothesis when transcribed chord tones dominate the segment."""
+    from bisect import bisect_left
+    from .chord_symbols import NAMES
+
+    ends = [note["end"] for note in bass]
+    result = []
+    for chord in chords:
+        row = dict(chord)
+        result.append(row)
+        length = row["end"] - row["start"]
+        if not row["root"] or length < .28:
+            continue
+        duration = [0.] * 12
+        index = bisect_left(ends, row["start"])
+        while index < len(bass) and bass[index]["start"] < row["end"]:
+            note = bass[index]
+            if (note.get("confidence") or 0) >= .52:
+                coverage = max(0., min(row["end"], note["end"]) - max(row["start"], note["start"]))
+                duration[note["pitch"] % 12] += coverage
+            index += 1
+        pitch = max(range(12), key=duration.__getitem__)
+        inferred = NAMES[pitch]
+        if duration[pitch] >= length * .55 and inferred in row["notes"]:
+            row["bass"] = inferred
+            row["chord"] = row["chord"].split("/")[0] + ("/" + inferred if inferred != row["root"] else "")
+            row["inferred_fields"] = ["bass"] if inferred != row["root"] else []
+            row["bass_source"] = "basic_pitch_coverage"
+    return result

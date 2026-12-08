@@ -57,6 +57,7 @@ function App() {
   const [mode, setMode] = useState(() => localStorage.getItem('chordlab-mode') || 'standard');
   const [enharmonic, setEnharmonic] = useState(() => localStorage.getItem('chordlab-spelling') || 'sharp');
   const [speed, setSpeed] = useState(() => Number(localStorage.getItem('chordlab-speed') || 1));
+  const [engine, setEngine] = useState(() => localStorage.getItem('chordlab-engine') || 'auto');
   const [smooth, setSmooth] = useState(() => localStorage.getItem('chordlab-smooth') !== 'off');
   const [caps, setCaps] = useState(null);
   const [health, setHealth] = useState(null);
@@ -96,6 +97,7 @@ function App() {
   useEffect(() => {localStorage.setItem('chordlab-spelling', enharmonic);}, [enharmonic]);
   useEffect(() => {localStorage.setItem('chordlab-smooth', smooth ? 'on' : 'off');}, [smooth]);
   useEffect(() => {localStorage.setItem('chordlab-speed', String(speed));}, [speed]);
+  useEffect(() => {localStorage.setItem('chordlab-engine', engine);}, [engine]);
 
   const refresh = async (offset = 0) => {
     try {
@@ -130,7 +132,7 @@ function App() {
     setProgress(0);
     try {
       const uploadId = await uploadFile(file, active.signal, setProgress, setUploadedId);
-      const job = await api('/analysis', 'POST', {upload_id: uploadId, mode, smooth}, active.signal);
+      const job = await api('/analysis', 'POST', {upload_id: uploadId, mode, smooth, engine: caps?.chord_engines?.includes(engine) ? engine : 'auto'}, active.signal);
       setFile(null);
       setUploadedId(null);
       setProgress(null);
@@ -249,6 +251,12 @@ function App() {
           <div className="settings-grid">
             <section className="panel settings-panel"><h2><SlidersHorizontal size={19}/>{t('分析首选项','Analysis preferences')}</h2>
               <label>{t('默认分析模式','Default mode')}<select value={mode} onChange={e => setMode(e.target.value)}>{modes.map(m => <option key={m.id} value={m.id}>{m.title[lang]}</option>)}</select></label>
+              <label>{t('和弦识别引擎','Chord engine')}<select value={(caps?.chord_engines ?? ['auto']).includes(engine) ? engine : 'auto'} onChange={e=>setEngine(e.target.value)}>
+                {(caps?.chord_engines ?? ['auto']).map(key=><option key={key} value={key}>
+                  {({auto:t('自动（推荐）','Auto (recommended)'),classic:t('原版 BTC','Original BTC'),
+                    temporal:t('BTC 时序优化','BTC temporal'),fusion:t('BTC + BTC-CL 融合','BTC + BTC-CL fusion'),
+                    ensemble:t('ChordMini 双模型（实验）','ChordMini ensemble (experimental)')})[key] ?? key}
+                </option>)}</select></label>
               <label className="check-label"><input type="checkbox" checked={smooth} onChange={e => setSmooth(e.target.checked)}/>{t('启用和弦时序平滑','Smooth chord boundaries')}</label>
               <label>{t('升降号偏好','Accidental spelling')}<select value={enharmonic} onChange={e => setEnharmonic(e.target.value)}><option value="sharp">♯</option><option value="flat">♭</option></select></label>
               <label>{t('默认播放速度','Default speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,2].map(v => <option key={v}>{v}</option>)}</select></label>

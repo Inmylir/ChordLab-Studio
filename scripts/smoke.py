@@ -1,13 +1,11 @@
 """Upload a real recording and verify an already configured ChordLab instance."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from getpass import getpass
 from hashlib import sha256
-from http.client import HTTPResponse
-from io import BytesIO
 import json
 import os
 from pathlib import Path
-import re
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -19,6 +17,9 @@ def main():
     parser.add_argument("--origin")
     parser.add_argument("--user", required=True)
     parser.add_argument("--audio", type=Path, required=True)
+    parser.add_argument("--parallel-reads", type=int, default=0, choices=range(0, 9))
+    parser.add_argument("--engine", default="auto")
+    parser.add_argument("--mode", choices=("standard", "high"), default="standard")
     args = parser.parse_args()
     target = args.target.rstrip("/")
     origin = (args.origin or target).rstrip("/")
@@ -53,7 +54,7 @@ def main():
     password = os.environ.get("CHORDLAB_SMOKE_PASSWORD") or getpass("Password: ")
     request("/auth/login", "POST", {"username":args.user, "password":password})
     data = args.audio.read_bytes()
-    capability = request("/system/capabilities")
+    request("/system/capabilities")
     info = request("/uploads/init", "POST", {"filename":args.audio.name, "size":len(data),
                                              "resume_key":sha256(data+args.audio.name.encode()).hexdigest()})
     upload = info["id"]
@@ -64,7 +65,7 @@ def main():
                 request(f"/uploads/{upload}/parts/{part}", "PUT", data[part*chunk:(part+1)*chunk])
         request(f"/uploads/{upload}/complete", "POST")
     started = time.monotonic()
-    job = request("/analysis", "POST", {"upload_id":upload,"mode":"standard","transcribe":True})
+    job = request("/analysis", "POST", {"upload_id":upload,"mode":args.mode,"engine":args.engine,"transcribe":True})
     endpoint = "/analysis/" + job["id"]
     stages = []
     deadline = started + 540
@@ -83,9 +84,15 @@ def main():
     result = request(endpoint + "/export", "POST", {"format":"mid","midi":"transcription"})
     midi = request(result["url"].removeprefix(base), raw=True)
     assert midi[:4] == b"MThd" and midi[8:10] == b"\x00\x01" and len(midi) > 50
+    if args.parallel_reads:
+        def parallel_check(index):
+            suffix = ("/notes", "/waveform", "/chords?source=raw", "/status")[index % 4]
+            assert request(endpoint + suffix, raw=True)
+        with ThreadPoolExecutor(max_workers=args.parallel_reads) as workers:
+            list(workers.map(parallel_check, range(args.parallel_reads * 2)))
     request("/auth/logout", "POST")
     print(json.dumps({"job":job["id"], "wall_seconds":round(time.monotonic()-started,2),
-                      "duration":report["duration"],"models":report["models"],"chords":len(chords),
+                      "duration":report["duration"],"models":report["models"],"chords":len(chords),"parallel_readers":args.parallel_reads,
                       "notes":len(notes),"peaks":len(wave),"midi_bytes":len(midi),"stages":stages}, ensure_ascii=False))
 
 

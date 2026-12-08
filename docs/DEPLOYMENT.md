@@ -22,7 +22,7 @@ docker compose exec api python -m app.cli create-admin studio-admin
 ## 运维
 
 - `bash scripts/healthcheck.sh` 检查数据库、任务 Worker 和服务状态。
-- `bash scripts/backup.sh` 短暂暂停本站写入，在 `backups/` 保存数据卷快照和校验值。运行中的任务在 Worker 租约过期后恢复。将备份保存到独立位置，限制访问权限。
+- `bash scripts/backup.sh` 短暂停止 ChordLab 写入，在 `backups/` 保存数据快照和校验值。SQLite 使用备份接口生成一致性数据库副本。运行中的任务在恢复后根据租约重新调度。将备份保存到独立位置，限制访问权限。
 - `bash scripts/restore.sh --replace-chordlab-data /path/to/backup` 会先保存当前实例，再替换 ChordLab 数据。只在维护窗口执行。恢复测试应先使用隔离实例。
 - Git 发布可用 `bash scripts/update.sh <commit-or-tag>` 更新，`bash scripts/rollback.sh` 恢复上次代码。两者复用持久卷。任意有状态 schema 迁移应在发布前单独实施和验证。
 - 通过测试用户和有权使用的录音运行 `python scripts/smoke.py --target https://chord.example.com --user studio-admin --audio /path/to/file.wav`。默认从终端交互读取密码。

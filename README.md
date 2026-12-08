@@ -33,3 +33,13 @@ npm.cmd --prefix frontend run dev
 - [架构](ARCHITECTURE.md)
 - [阶段进度](PROGRESS.md)与[功能清单](TASKS.md)
 - [第三方许可证](docs/LICENSES.md)
+
+## 可选 ChordMini 模型
+
+在模型转换环境准备好 PyTorch CPU、PyYAML、ONNX、ONNX Runtime 后，将 [ChordMini](https://github.com/ptnghia-j/ChordMini) 克隆到单独目录并检出提交 `aa6e3a8d7b017f082fd2aaff9329d5c26af49c03`。Windows 在 PowerShell 7 中通过对应虚拟环境的 Python 执行同样的参数。
+
+```bash
+python scripts/export_chordmini_onnx.py /path/to/ChordMini model-configs --int8
+```
+
+转换脚本验证上游提交、检查点 SHA-256 和 FP32 数值，再输出 FP32、INT8 两套文件。生产运行时只需挂载对应的 JSON 和 ONNX 文件。标准模式在 BTC 与 BTC-CL INT8 均可用时自动融合推理。工作台仍可指定单独使用时序 BTC，或选择其他已安装的候选引擎。

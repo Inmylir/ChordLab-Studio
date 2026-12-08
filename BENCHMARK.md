@@ -58,3 +58,37 @@ bash scripts/benchmark.sh /path/to/GuitarSet --split held-out --models btc-onnx 
 ```
 
 复测原始 BTC 还需上游固定提交、CPU Torch 与 PyYAML，运行时只使用 ONNX。测量时禁用同机的其他批量分析任务，再单独报告真实服务器的端到端队列开销。
+
+## v0.1.3–0.1.4 准确率升级
+
+数据划分及评分定义与上文一致。先在 30 段开发录音上确定算法配置，再用 150 段留出录音复测。0.1.3 的默认配置使用 BTC 大词表和 Viterbi。0.1.4 加入 BTC 与 BTC-CL INT8 在同一帧网格上的 logits 融合，分别保留原始帧级解码和后处理结果。引擎可在工作台设置选择。
+
+| 配置 | 开发集 WCSR | 留出 WCSR | 留出根音 | 留出七和弦 | 留出复杂完整标签 | 边界精确率 / 召回率 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTC ONNX 基线 | 84.92% | 75.92% | 80.14% | 64.58% | 30.59% | 37.89% / 57.20% |
+| BTC + 50% 重叠窗口 | 86.63% | 76.53% | 81.21% | 64.61% | 33.88% | 40.38% / 59.83% |
+| 再加入显式调音估计 | 86.68% | 76.61% | 81.22% | 64.73% | 33.68% | 40.65% / 60.23% |
+| 再加入节拍与调性约束的 Viterbi | 86.70% | 76.85% | 81.37% | 65.03% | 33.80% | 49.44% / 58.34% |
+| ChordMini BTC-CL FP32 | 85.58% | — | — | — | — | — |
+| ChordMini BTC-CL INT8 | 85.53% | 76.81% | 81.91% | 62.56% | 33.92% | 55.22% / 63.43% |
+| ChordMini ChordNet 2E1D FP32 | 81.52% | — | — | — | — | — |
+| ChordMini ChordNet 2E1D INT8 | 81.39% | 68.39% | 71.89% | 56.80% | 23.27% | 34.81% / 63.31% |
+| ChordMini INT8 融合 0.55 / 0.45 | 85.76% | 75.53% | 80.01% | 61.97% | 30.54% | 53.23% / 64.00% |
+| BTC + BTC-CL INT8 融合 0.55 / 0.45 | **86.84%** | **77.37%** | 81.95% | 64.71% | 34.45% | 52.84% / 61.60% |
+
+新版融合的完整标签准确率为 62.39%，MIREX 为 76.58%。覆盖率为 97.26%，有参考和弦的未识别比例为 2.74%。单独使用时序 BTC 的对应结果为 62.62%、75.89%、97.28% 和 2.72%。融合提高了 WCSR 和边界指标，时序 BTC 保有较高的七和弦与完整标签准确率。转位仍缺可以独立评分的参考标签。高精度模式的 HPSS 和 Basic Pitch 低音推断进行了功能验证，准确率表采用标准模式，未测定二者对转位的净收益。模型置信度是未经校准的分数。
+
+两种 ChordMini FP32 图在转换探针中与 PyTorch 的 top-1 一致率为 100%。转为动态 INT8 后，与对应 FP32 图的探针 top-1 一致率为 99.07%（BTC-CL）和 99.38%（ChordNet）。探针的一致率仅用于检查转换，音乐录音表现见上表。动态 INT8 模型体积约为 9.65 MB 和 2.86 MB，默认 BTC 图约 13 MB。两款 ChordMini 模型公开列出的训练数据源不含 GuitarSet。[ChordMini 仓库](https://github.com/ptnghia-j/ChordMini) · [论文训练数据部分](https://arxiv.org/html/2602.19778#S4.SS1)
+
+**独立 GuitarSet 升至 77.37%，距 80% 正式验收线还有 2.63 个百分点。** GuitarSet 评价以吉他伴奏录音为主。新的真实混音、键盘、游戏音乐、复杂转位验证仍需合法音频及相应标注。
+
+用应用的 Python 环境执行下列 Linux 命令。候选模型安装见 README。附有[逐录音 WCSR](evaluation/results/accuracy-upgrade-tracks.csv) 和[开发集](evaluation/results/accuracy-upgrade-development.json)和[留出集](evaluation/results/accuracy-upgrade-held-out.json)的分风格汇总。
+
+```bash
+bash scripts/benchmark.sh /path/to/GuitarSet --split development \
+  --models btc-onnx btc-overlap btc-tuned btc-temporal \
+  btc-cl btc-cl-int8 chordnet-2e1d chordnet-2e1d-int8 ensemble btc-fusion --output dev.json
+bash scripts/benchmark.sh /path/to/GuitarSet --split held-out \
+  --models btc-onnx btc-overlap btc-tuned btc-temporal \
+  btc-cl-int8 chordnet-2e1d-int8 ensemble btc-fusion --output held-out.json
+```

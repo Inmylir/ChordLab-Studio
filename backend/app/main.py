@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import secrets
 import shutil
@@ -25,7 +26,8 @@ from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.1.1"
+VERSION = "0.1.4"
+ANALYSIS_REVISION = "0.1.4"
 
 
 @asynccontextmanager
@@ -140,6 +142,15 @@ def job_result(db, job):
     return row.payload
 
 
+def result_fields(db, job, *fields):
+    if job.state != "complete":
+        fail(409, "ANALYSIS_NOT_READY")
+    row = db.execute(select(*(Result.payload[field] for field in fields)).where(Result.id == job.id)).one_or_none()
+    if row is None:
+        fail(409, "ANALYSIS_NOT_READY")
+    return dict(zip(fields, row))
+
+
 def enqueue(db, owner, audio_id, filename, size, options, fingerprint, reuse=True):
     jobs = select(Job).where(Job.owner == owner, Job.audio_id == audio_id, Job.fingerprint == fingerprint)
     if reuse:
@@ -169,7 +180,11 @@ def enqueue(db, owner, audio_id, filename, size, options, fingerprint, reuse=Tru
 
 
 def job_options(body, transcribe=None):
-    options = {key: getattr(body, key) for key in ("mode", "smooth", "transcribe")}
+    options = {key: getattr(body, key) for key in ("mode", "smooth", "transcribe", "engine")}
+    if options["mode"] == "quick":
+        options["engine"] = "auto"
+    elif options["engine"] not in chord_engines():
+        fail(422, "CHORD_ENGINE_UNAVAILABLE")
     if transcribe is not None:
         options["transcribe"] = transcribe
     elif options["transcribe"] is None:
@@ -178,7 +193,7 @@ def job_options(body, transcribe=None):
 
 
 def fingerprint(options):
-    return sha256(json.dumps([VERSION, options], sort_keys=True).encode()).hexdigest()
+    return sha256(json.dumps([ANALYSIS_REVISION, options], sort_keys=True).encode()).hexdigest()
 
 
 @api.post("/analysis", status_code=202)
@@ -225,9 +240,8 @@ def analysis(job_id: str, user=Depends(current), db=Depends(db_session)):
     job = owned_job(db, job_id, user)
     summary = public_job(job)
     if job.state == "complete":
-        result = job_result(db, job)
-        summary.update({key: value for key, value in result.items()
-                        if key not in {"waveform", "chords", "raw_chords", "notes", "melody", "bass"}})
+        fields = ("duration", "key", "keys", "rhythm", "structure", "models", "confidence", "midi_state", "warnings")
+        summary.update(result_fields(db, job, *fields))
     return summary
 
 
@@ -261,18 +275,20 @@ def selected(db, job, result, kind, source):
 def data(job_id: str, kind: Literal["waveform", "chords", "keys", "beats", "structure", "notes"],
          source: Literal["edited", "raw", "optimized"] = "edited", user=Depends(current), db=Depends(db_session)):
     job = owned_job(db, job_id, user)
-    payload = job_result(db, job)
     if kind in {"chords", "notes"}:
-        return selected(db, job, payload, kind, source)
-    return payload["rhythm" if kind == "beats" else kind]
+        key = "raw_chords" if source == "raw" and kind == "chords" else kind
+        return selected(db, job, result_fields(db, job, key), kind, source)
+    key = "rhythm" if kind == "beats" else kind
+    return result_fields(db, job, key)[key]
 
 
 def edit(job_id, kind, body, user, db):
-    from .chords import parse
-    from .theory import annotate
+    from .chord_symbols import parse
+    from .annotation import annotate
     lock_owner(db, user.id)
     job = owned_job(db, job_id, user)
-    result = job_result(db, job)
+    fields = (kind, "duration", "keys") if kind == "chords" else (kind, "duration")
+    result = result_fields(db, job, *fields)
     old = current_revision(db, job, kind)
     sequence = old.sequence if old else 0
     if body.version != sequence:
@@ -429,11 +445,34 @@ def health(db=Depends(db_session)):
             "version": VERSION}
 
 
+def chord_engines():
+    folder = Path(os.getenv("CHORDLAB_MODEL_PATH", str(Path(__file__).resolve().parents[2] / "model-configs")))
+    def present(model):
+        return (folder / f"{model}.onnx").is_file() and (folder / f"{model}.json").is_file()
+    engines = ["auto"]
+    if present("btc-large"):
+        engines.extend(("classic", "temporal"))
+    for candidate in ("btc-cl-int8", "chordnet-2e1d-int8"):
+        if present(candidate):
+            engines.append(candidate)
+    if {"temporal", "btc-cl-int8"}.issubset(engines):
+        engines.append("fusion")
+    if {"btc-cl-int8", "chordnet-2e1d-int8"}.issubset(engines):
+        engines.append("ensemble")
+    return engines
+
+
 @api.get("/system/capabilities")
 def capabilities(db=Depends(db_session)):
+    engines = chord_engines()
+    chord_engine = "chordlab-chroma-1.1"
+    if "temporal" in engines:
+        chord_engine = "btc-large-ismir19-onnx-temporal"
+    if "fusion" in engines:
+        chord_engine = "btc-ismir19-btc-cl-int8-fusion"
     return {"max_bytes": limit_value(db, "upload_bytes", DEFAULT_MAX_BYTES),
             "max_seconds": limit_value(db, "duration", DEFAULT_MAX_SECONDS), "chunk_bytes": CHUNK,
-            "modes": ["quick", "standard", "high"], "chord_engine": "chordlab-chroma-1.0",
+            "modes": ["quick", "standard", "high"], "chord_engine": chord_engine, "chord_engines": engines,
             "midi": "basic-pitch-0.4.0-icassp2022-onnx", "separation": False}
 
 

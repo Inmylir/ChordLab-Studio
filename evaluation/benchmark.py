@@ -16,7 +16,10 @@ from app.audio import decode
 from app.chords import VERSION, extract, lab_label, recognize
 from app.transcription import MODEL_VERSION, transcribe
 
-COMPARISONS = ("majmin", "root", "majmin_inv", "sevenths", "sevenths_inv", "mirex")
+COMPARISONS = ("majmin", "root", "majmin_inv", "sevenths", "sevenths_inv", "mirex", "thirds", "triads", "tetrads")
+ONNX_VARIANTS = {"btc-onnx": "classic", "btc-overlap": "overlap", "btc-tuned": "tuned", "btc-temporal": "temporal",
+                 "btc-cl": "btc-cl", "btc-cl-int8": "btc-cl-int8", "chordnet-2e1d": "chordnet-2e1d",
+                 "chordnet-2e1d-int8": "chordnet-2e1d-int8", "ensemble": "ensemble", "btc-fusion": "fusion"}
 
 
 def reference(path, duration):
@@ -103,7 +106,7 @@ def main():
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--split", choices=("development", "held-out"), required=True)
-    parser.add_argument("--models", nargs="+", choices=("quick", "standard", "high", "chordino", "btc", "btc-large", "btc-onnx"), default=["quick", "standard", "high"])
+    parser.add_argument("--models", nargs="+", choices=("quick", "standard", "high", "chordino", "btc", "btc-large", *ONNX_VARIANTS), default=["quick", "standard", "high"])
     parser.add_argument("--midi", action="store_true", help="GuitarSet diagnostic only. Basic Pitch trained on GuitarSet.")
     args = parser.parse_args()
     all_files = sorted(args.dataset.rglob("*_mic.wav"))
@@ -122,10 +125,17 @@ def main():
             ref = reference(annotation, duration)
             for model in args.models:
                 started = time.perf_counter()
-                if model == "btc-onnx":
+                if model in ONNX_VARIANTS:
                     from app.btc_onnx import predict
                     features = extract(wav, "standard")
-                    chords, _ = predict(wav, duration, features.bass)
+                    variant = ONNX_VARIANTS[model]
+                    if variant not in {"classic", "overlap", "tuned"}:
+                        from app.theory import keys, rhythm
+                        local_keys = keys(features, duration)[1]
+                        beats = rhythm(features, duration)["beats"]
+                    else:
+                        local_keys, beats = [], []
+                    chords, _ = predict(wav, duration, features.bass, variant=variant, beats=beats, keys=local_keys)
                     starts, ends, labs = zip(*[(c["start"], c["end"], lab_label(c["chord"])) for c in chords])
                 elif model.startswith("btc"):
                     from btc import predict

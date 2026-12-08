@@ -4,9 +4,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import numpy as np
-import soundfile as sf
-
 RATE = 22050
 BLOCK_SAMPLES = RATE * 30
 ALLOWED_SUBTYPES = {"wav", "mp3", "flac", "m4a", "aac", "ogg", "aiff", "aif"}
@@ -60,6 +57,8 @@ def run_ffmpeg(source: Path, target: Path, args: list[str], timeout: int = 180, 
 
 
 def decode(source: Path, target: Path, max_seconds: int, suffix: str | None = None) -> float:
+    import soundfile as sf
+
     suffix = suffix or source.suffix.lower().lstrip(".")
     if suffix not in ALLOWED_SUBTYPES or not signature_ok(source, suffix):
         raise AudioError("AUDIO_FORMAT_INVALID")
@@ -78,7 +77,10 @@ def playback(source: Path, target: Path, duration: float, suffix: str) -> None:
                                "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"], demux=suffix)
 
 
-def peaks(path: Path, buckets: int = 12000) -> list[list[float]]:
+def peaks(path: Path, buckets: int = 12000) -> dict:
+    import numpy as np
+    import soundfile as sf
+
     frames = sf.info(path).frames
     hop = max(1, math.ceil(frames / buckets))
     result = []
