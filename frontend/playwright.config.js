@@ -6,7 +6,7 @@ export default defineConfig({
   projects:[
     {name:'Chromium desktop',use:{...devices['Desktop Chrome']}},
     {name:'Firefox desktop',use:{...devices['Desktop Firefox']}},
-    {name:'WebKit tablet',use:{...devices['iPad landscape']}},
+    {name:'WebKit tablet',use:{...devices['iPad landscape'],browserName:'webkit'}},
     {name:'Mobile Chromium',use:{...devices['Pixel 7']}},
   ],
 });

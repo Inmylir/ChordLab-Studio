@@ -1,0 +1,23 @@
+{
+  "dataset": "Saarland Music Data: MIDI-Audio Piano Music v2",
+  "doi": "10.5281/zenodo.13753319",
+  "files": 50,
+  "duration": 16996.53501133787,
+  "model": "basic-pitch-0.4.0-icassp2022-onnx",
+  "sha256": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+  "mir_eval": "0.8.2",
+  "analysis_seconds": 399.51288910000585,
+  "macro": {
+    "onset_f1": 0.7348983345338569,
+    "onset_offset_f1": 0.15494601598672159,
+    "onset_precision": 0.7410035683549497,
+    "onset_recall": 0.7473134195621453,
+    "frame_pitch_accuracy": 0.4280998806431861
+  },
+  "totals": {
+    "reference_notes": 151206,
+    "predicted_notes": 139531,
+    "false_negatives": 49286,
+    "false_positives": 37611
+  }
+}
