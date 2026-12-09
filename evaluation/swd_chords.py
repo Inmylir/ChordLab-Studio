@@ -17,6 +17,7 @@ from app.audio import decode
 from app.btc_onnx import predict
 from app.chords import extract, lab_label
 from app.theory import keys, rhythm
+from app.transcription import projection, refine_inversions, transcribe
 from benchmark import aggregate, metrics
 
 SOURCE_MD5 = "591c377c6d3db522fd159b8b70180978"
@@ -55,11 +56,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--high-only", action="store_true", help="Measure the deployed high-detail preset, including bass transcription")
     args = parser.parse_args()
     with args.archive.open("rb") as source:
         if file_digest(source, "md5").hexdigest() != SOURCE_MD5:
             raise ValueError("The archive does not match the official SWD v2.1 checksum")
-    rows = {"classic": [], "fusion": []}
+    rows = {"high": []} if args.high_only else {"classic": [], "fusion": []}
     with ZipFile(args.archive) as source, TemporaryDirectory() as directory:
         temporary = Path(directory)
         names = sorted(n for n in source.namelist() if re.fullmatch(
@@ -73,22 +75,28 @@ def main():
             wav = temporary / "decoded.wav"
             duration = decode(original, wav, 1800, "wav")
             ref = reference(source, name, duration)
-            features = extract(wav, "standard")
+            features = extract(wav, "high" if args.high_only else "standard")
             beats, local_keys = rhythm(features, duration)["beats"], keys(features, duration)[1]
             for variant in rows:
                 start = perf_counter()
-                predicted, _ = predict(wav, duration, features.bass, variant=variant, beats=beats, keys=local_keys)
+                predicted, _ = predict(wav, duration, features.bass, variant="temporal" if args.high_only else variant,
+                                       beats=beats, keys=local_keys, harmonic=args.high_only)
+                if args.high_only:
+                    predicted = refine_inversions(predicted, projection(transcribe(wav, duration), "bass"))
                 intervals = [(row["start"], row["end"]) for row in predicted]
                 labels = [lab_label(row["chord"]) for row in predicted]
                 rows[variant].append({"file": name, "performance": name[-4:], "duration": duration,
                                       "inference_seconds": round(perf_counter() - start, 3),
                                       "metrics": metrics(ref, (intervals, labels), duration)})
             print(name, flush=True)
+    versions = {"high": "BTC temporal + HPSS + Basic Pitch bass"} if args.high_only else {
+        "classic": "BTC ISMIR19 large ONNX", "fusion": "BTC + BTC-CL INT8",
+    }
     output = {
         "dataset": "Schubert Winterreise Dataset v2.1, Zenodo 10839767", "checksum_md5": SOURCE_MD5,
-        "recordings": 48, "works": 24, "duration": sum(row["duration"] for row in rows["fusion"]),
+        "recordings": 48, "works": 24, "duration": sum(row["duration"] for row in next(iter(rows.values()))),
         "reference": "Published aligned chord annotations in shorthand column, absolute bass converted to relative",
-        "versions": {"classic": "BTC ISMIR19 large ONNX", "fusion": "BTC + BTC-CL INT8", "mir_eval": mir_eval.__version__},
+        "versions": {**versions, "mir_eval": mir_eval.__version__},
         "models": {model: {"summary": aggregate(values), "tracks": values, "performances": {
             performer: aggregate([row for row in values if row["performance"] == performer]) for performer in PERFORMERS
         }} for model, values in rows.items()},
