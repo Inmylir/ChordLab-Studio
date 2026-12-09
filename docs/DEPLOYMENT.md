@@ -17,7 +17,7 @@ docker compose exec api python -m app.cli create-admin studio-admin
 
 在控制台中单独建立 ChordLab Tunnel。Published application route 使用对应子域名和 `http://web:8080`。Docker 依靠 `edge` 网络连接 web 服务。将连接器 Token 保存到 `secrets/tunnel-token`，追加 `COMPOSE_PROFILES=tunnel`，运行 `docker compose up -d --wait`。Token 文件需要允许容器运行 UID 读取，可用原子文件操作设置专属 UID 65532、权限 0400。HTTPS 在 Cloudflare 终止。检查子域名下 `/api/` 的缓存绕过规则和 `206` 响应。反向代理只在宿主机回环地址监听，无需修改现有防火墙端口。
 
-可以为该独立子域名增加 Cloudflare Access 邮箱名单，或使用邀请制登录作为私有访问门槛。若区域 Zone 已配置全域缓存规则，增加一个精确主机名和 `/api/` 路径匹配的 Bypass Cache。不要将缓存 TTL 覆盖为忽略源站的 `private, no-store`。自带 API 频率限制，默认 4 MiB 请求分片。Cloudflare 连接超时不影响后台推理。
+默认允许访客直接进入工作台。可以为该独立子域名增加 Cloudflare Access 邮箱名单，将部署限制在指定人群。若区域 Zone 已配置全域缓存规则，增加一个精确主机名和 `/api/` 路径匹配的 Bypass Cache。不要将缓存 TTL 覆盖为忽略源站的 `private, no-store`。自带 API 频率限制，默认 4 MiB 请求分片。Cloudflare 连接超时不影响后台推理。
 
 ## 运维
 
@@ -33,7 +33,7 @@ docker compose exec api python -m app.cli create-admin studio-admin
 
 ## 已上线实例
 
-公网入口为 [ChordLab Studio](https://chord.inmylirtorikka.space/)。专用 `chordlab-studio` Tunnel 连接 `http://web:8080`。Cloudflare DNS 使用代理 CNAME，缓存规则仅匹配此主机名及 `/api/`。访客可浏览已公开摘要，申请邀请码后可使用分析。分析、音频及下载由项目账号授权。当前应用的登录节流包含账号级限额。来自 Tunnel 的请求共用源代理的网络地址，因此应用按源 IP 统计的登录限额在该代理的访客之间共享。
+公网入口为 [ChordLab Studio](https://chord.inmylirtorikka.space/)。专用 `chordlab-studio` Tunnel 连接 `http://web:8080`。Cloudflare DNS 使用代理 CNAME，缓存规则仅匹配此主机名及 `/api/`。访客可直接上传、分析和导出，并能浏览已公开摘要。访客文件与各自浏览器会话隔离。会话有效 24 小时，单会话最多一条活跃分析及 512 MiB 源文件，共享访客容量 2 GiB，访客队列最多六条。已有账号在设置中登录。当前应用的登录节流包含账号级限额。来自 Tunnel 的请求共用源代理的网络地址，因此应用按源 IP 统计的登录限额在该代理的访客之间共享。
 
 公网验收可用两位独立的受邀用户和合法的 4 MiB 以上已有音乐文件执行。密码由脚本在终端交互读取。
 

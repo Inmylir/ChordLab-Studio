@@ -1,6 +1,6 @@
 # ChordLab Studio
 
-邀请制音乐分析工作站。上传音频后，在同一时间轴查看波形、和弦、调性、节拍与复调 MIDI，编辑后导出 MIDI、JSON、CSV、LAB、TXT、MusicXML 或 ZIP。
+直接访问的音乐分析工作台。访客使用此浏览器的 24 小时私人会话。上传音频后，在同一时间轴查看波形、和弦、调性、节拍与复调 MIDI，编辑后导出 MIDI、JSON、CSV、LAB、TXT、MusicXML 或 ZIP。
 
 ## 启动
 

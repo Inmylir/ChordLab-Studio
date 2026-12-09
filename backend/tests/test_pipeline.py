@@ -269,3 +269,60 @@ def test_video_import_quota_public_metadata_and_expiration(client, samples, monk
     assert client.patch(endpoint + "/visibility", json={"published":False}).json() == {"published":False}
     assert not any(track["url"] == link for track in client.get(API + "/public/recent").json()["items"])
     assert client.post(API + "/video-imports", json={"url":"https://youtu.be/abcdefghijk"}).status_code == 202
+
+
+def test_guest_can_analyze_and_export_in_the_same_browser(samples):
+    from app.auth import GUEST_COOKIE, digest
+    from app.db import Login
+    from app.worker import cleanup
+
+    headers = {"Origin": "http://testserver"}
+    with TestClient(app, headers=headers) as guest, TestClient(app, headers=headers) as other:
+        assert guest.get(API + "/auth/me").status_code == 401
+        assert guest.post(API + "/auth/guest", headers={"Origin": "https://different.example"}).status_code == 403
+        created = guest.post(API + "/auth/guest")
+        assert created.status_code == 200 and created.json()["guest"] is True
+        assert "HttpOnly" in created.headers["set-cookie"] and "Max-Age=86400" in created.headers["set-cookie"]
+        assert guest.post(API + "/auth/guest").json() == created.json()
+        assert guest.get(API + "/admin/jobs").status_code == 403
+        assert guest.post(API + "/video-imports", json={"url": "https://youtu.be/abcdefghijk"}).status_code == 403
+
+        uploaded = upload(guest, samples / "test.wav")
+        queued = guest.post(API + "/analysis", json={"upload_id": uploaded["id"], "mode": "quick"})
+        assert queued.status_code == 202
+        job_id = queued.json()["id"]
+        identifier, lease = claim()
+        assert identifier == job_id
+        process_job(identifier, lease)
+        endpoint = API + "/analysis/" + job_id
+        assert guest.get(endpoint).json()["state"] == "complete"
+        assert guest.get(API + "/history").json()["items"][0]["id"] == job_id
+        assert guest.get(endpoint + "/audio", headers={"Range": "bytes=0-99"}).status_code == 206
+        assert guest.patch(endpoint + "/visibility", json={"published": True}).status_code == 403
+        output = midi_from_response(guest, endpoint, {"midi": "chords"})
+        assert other.post(API + "/auth/guest").json()["guest"]
+        assert other.get(endpoint).status_code == 404
+        assert other.get(output).status_code == 404
+
+        account_password = secrets.token_urlsafe(24)
+        with Session(engine) as db:
+            db.add(User(username="guest-switch-admin", password=PASSWORDS.hash(account_password), is_admin=True))
+            db.commit()
+        guest_login = guest.cookies.get(GUEST_COOKIE)
+        assert guest.post(API + "/auth/login", json={"username": "guest-switch-admin",
+                                                     "password": account_password}).json()["admin"]
+        assert guest.get(API + "/admin/jobs").status_code == 200
+        assert guest.get(endpoint).status_code == 404
+        assert guest.post(API + "/auth/logout").status_code == 204
+        assert guest.get(endpoint).status_code == 200
+
+        with Session(engine) as db:
+            login = db.get(Login, digest(guest_login))
+            owner_id = login.owner
+            login.expires = time.time() - 1
+            db.commit()
+        cleanup()
+        with Session(engine) as db:
+            assert db.get(User, owner_id) is None
+            assert db.get(Job, job_id) is None
+        assert guest.get(endpoint).status_code == 401

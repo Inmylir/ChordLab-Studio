@@ -4,13 +4,10 @@ import path from 'node:path';
 
 test('records and edits chord and MIDI analysis from real audio', async ({page},info) => {
   const sample=process.env.CHORDLAB_E2E_AUDIO;
-  const password=process.env.CHORDLAB_E2E_PASSWORD || readFileSync('../.local/browser-test-pass','utf8').trim();
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   await page.goto('/');
-  await page.getByLabel('用户名').fill(process.env.CHORDLAB_E2E_USER || 'test-studio');
-  await page.getByLabel('密码').fill(password);
-  await page.getByRole('button',{name:'登录',exact:true}).click();
+  await expect(page.getByLabel('密码')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'分析一首音乐'})).toBeVisible();
   await page.screenshot({path:info.outputPath('home.png')});
   const name=info.project.name.replaceAll(' ','-')+'-'+path.basename(sample);

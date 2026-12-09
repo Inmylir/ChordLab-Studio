@@ -14,7 +14,7 @@ const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
 const rounded = n => Number(n.toFixed(6));
 const positionOf = (time, row) => row.start <= time && time < row.end;
 
-export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation}) {
+export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation,canPublish}) {
   const path = '/analysis/' + jobId;
   const [job,setJob]=useState(null), [wave,setWave]=useState(emptyWave), [error,setError]=useState('');
   const [chordSelection,setChord]=useState(null), [noteSelection,setNote]=useState(null);
@@ -189,12 +189,12 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
         <ul className="track-list"><li><Waves size={14}/>{t('原曲波形','Audio waveform')}</li><li><Grid2X2 size={14}/>{t('和弦 / 调性','Chords / key')}</li>
           <li><Music2 size={14}/>MIDI · {noteEd.items.length}</li></ul>
         <p className="rail-hint">{job.models.chord}</p>
-        <button className="secondary" onClick={async () => {
+        {canPublish && <button className="secondary" onClick={async () => {
           try {
             const settings = await api(path+'/visibility','PATCH',{published:!job.published});
             setJob(old => ({...old,...settings}));
           } catch (error) {notify(error);}
-        }}>{job.published ? t('从最近识别移除','Remove from public list') : t('公开识别摘要','Publish analysis summary')}</button>
+        }}>{job.published ? t('从最近识别移除','Remove from public list') : t('公开识别摘要','Publish analysis summary')}</button>}
         {job.midi_state!=='completed'&&!job.video_source?.expired&&<button className="secondary" onClick={()=>jobAction('transcribe')}>{t('运行 MIDI 转录','Transcribe MIDI')}</button>}
         {separation?.available && !job.video_source?.expired && duration<=separation.max_seconds && <div className="stem-controls">
           <label>{t('分轨转录对象','Stem transcription')}<select value={stemMode} onChange={event=>setStemMode(event.target.value)}>

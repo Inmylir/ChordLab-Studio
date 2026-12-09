@@ -4,6 +4,7 @@
 
 所有写操作带站点的精确 `Origin`。会话使用 HttpOnly Cookie，HTTPS 时使用 Secure 和 Host 前缀。音频、历史、编辑与导出均检查所有权。响应默认 `Cache-Control: private, no-store`。音频支持 HTTP Range。
 
+- `POST /auth/guest` 从同源创建或恢复浏览器访客会话。访客的 HttpOnly Cookie 默认保留 24 小时，后台定期清理过期访客数据。
 - `POST /auth/login` 请求 `username`、`password`。管理员生成的单次邀请码通过 `POST /auth/register` 提交。
 - `POST /uploads/init` 接收文件名、字节大小、客户端 SHA-256 恢复键。服务端返回 4 MiB 分片大小和已收到的分片索引。除音频文件外，可上传含音轨的 MP4 容器，工作进程仅解码第一条音轨。
 - `PUT /uploads/{id}/parts/{index}` 发送指定分片原始字节，索引从 0 开始。完整分片原子替换，`GET /uploads/{id}` 查询恢复状态。

@@ -16,9 +16,9 @@ from sqlalchemy import Text, cast, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .auth import COOKIE, PASSWORDS, USERNAME, admin, current, db_session, digest, fail, login, rate, request_identity, verify_login
+from .auth import COOKIE, PASSWORDS, USERNAME, admin, browser_user, current, db_session, digest, fail, login, rate, request_identity, verify_login
 from .contracts import Analyze, ChordRevision, Credentials, ExportRequest, NoteRevision, Options, Registration, SeparationRequest
-from .db import (Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, Invite, MediaImport, PublishedTrack,
+from .db import (Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, GUEST_PASSWORD, GUEST_SECONDS, Invite, MAX_GUEST_JOBS, MediaImport, PublishedTrack,
                  Job, Login, MB, PARALLEL_PER_USER, PUBLIC_ORIGIN, ROOT, Result, Revision, Setting, Upload, User,
                  engine, initialize, limit_value, lock_owner, low_disk, uid)
 from .media import fetch_endpoint, media_lock, quota_bytes, storage_used
@@ -30,7 +30,7 @@ from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 ANALYSIS_REVISION = "0.1.4"
 
 
@@ -67,7 +67,23 @@ async def bad_request(request, exc):
 
 
 def public_user(user):
-    return {"username": user.username, "admin": user.is_admin, "retention_days": user.retention_days}
+    return {"username": user.username, "admin": user.is_admin, "guest": user.is_guest,
+            "retention_days": user.retention_days}
+
+
+@api.post("/auth/guest")
+def start_guest(request: Request, response: Response, db=Depends(db_session)):
+    existing = browser_user(db, request)
+    if existing is not None:
+        return public_user(existing)
+    # Limit account creation independently of file and task quotas.
+    db.rollback()
+    rate("guest:new", 60, 300)
+    guest = User(username="guest-" + uid(), password=GUEST_PASSWORD, retention_days=GUEST_SECONDS // 86400)
+    db.add(guest)
+    db.flush()
+    login(db, response, guest)
+    return public_user(guest)
 
 
 @api.post("/auth/login")
@@ -86,7 +102,7 @@ def sign_in(body: Credentials, request: Request, response: Response, db=Depends(
 def register(body: Registration, request: Request, response: Response, db=Depends(db_session)):
     rate("registration:" + request_identity(request), 8, 900)
     username = body.username.lower()
-    if not USERNAME.fullmatch(username):
+    if not USERNAME.fullmatch(username) or username.startswith("guest-"):
         fail(422, "USERNAME_INVALID")
     invite = db.execute(delete(Invite).where(Invite.digest == digest(body.invite), Invite.expires > time.time())
                         .returning(Invite.digest)).scalar_one_or_none()
@@ -122,6 +138,8 @@ class Retention(BaseModel):
 
 @api.patch("/auth/retention")
 def retention(body: Retention, user=Depends(current), db=Depends(db_session)):
+    if user.is_guest:
+        fail(403, "ACCOUNT_REQUIRED")
     db.execute(update(User).where(User.id == user.id).values(retention_days=body.days))
     db.commit()
     return {"retention_days": body.days}
@@ -155,13 +173,18 @@ def result_fields(db, job, *fields):
     return dict(zip(fields, row))
 
 
-def enqueue(db, owner, audio_id, filename, size, options, fingerprint, reuse=True):
+def enqueue(db, user, audio_id, filename, size, options, fingerprint, reuse=True):
+    owner = user.id
+    if user.is_guest:
+        db.execute(update(Setting).where(Setting.name == "guest_jobs_lock").values(value=1))
     jobs = select(Job).where(Job.owner == owner, Job.audio_id == audio_id, Job.fingerprint == fingerprint)
     if reuse and not options.get("stem_mode"):
         cached = db.scalar(jobs.where(Job.state == "complete").order_by(Job.created.desc()))
         if cached and (ROOT / "playback" / f"{audio_id}.m4a").is_file():
             old = db.get(Result, cached.id)
             if old and old.payload.get("midi_state") != "failed":
+                if user.is_guest:
+                    return dict(public_job(cached), cached=True)
                 clone = Job(owner=owner, audio_id=audio_id, filename=filename, size=size, options=options,
                             fingerprint=fingerprint, state="complete", stage="complete")
                 db.add(clone)
@@ -175,8 +198,13 @@ def enqueue(db, owner, audio_id, filename, size, options, fingerprint, reuse=Tru
     if not (ROOT / "audio" / audio_id).is_file():
         fail(410, "VIDEO_AUDIO_EXPIRED")
     active_count = db.scalar(select(func.count()).select_from(Job).where(Job.owner == owner, Job.state.in_(ACTIVE)))
-    if active_count >= PARALLEL_PER_USER:
+    if active_count >= (1 if user.is_guest else PARALLEL_PER_USER):
         fail(429, "QUEUE_LIMIT")
+    if user.is_guest:
+        queued = db.scalar(select(func.count()).select_from(Job).join(User, User.id == Job.owner)
+                           .where(Job.state.in_(ACTIVE), User.password == GUEST_PASSWORD))
+        if queued >= MAX_GUEST_JOBS:
+            fail(429, "GUEST_QUEUE_LIMIT")
     if low_disk():
         fail(507, "DISK_LOW")
     job = Job(owner=owner, audio_id=audio_id, filename=filename, size=size, options=options, fingerprint=fingerprint)
@@ -209,7 +237,7 @@ def start(body: Analyze, user=Depends(current), db=Depends(db_session)):
     if not upload.done:
         fail(409, "UPLOAD_INCOMPLETE")
     options = job_options(body)
-    return enqueue(db, user.id, upload.audio_id, upload.filename, upload.size, options, fingerprint(options))
+    return enqueue(db, user, upload.audio_id, upload.filename, upload.size, options, fingerprint(options))
 
 
 @api.post("/analysis/{job_id}/retry", status_code=202)
@@ -219,7 +247,7 @@ def retry(job_id: str, body: Options | None = None, user=Depends(current), db=De
     if job.state in ACTIVE:
         fail(409, "JOB_ACTIVE")
     options = job_options(body) if body is not None else job.options
-    return enqueue(db, user.id, job.audio_id, job.filename, job.size, options, fingerprint(options), reuse=False)
+    return enqueue(db, user, job.audio_id, job.filename, job.size, options, fingerprint(options), reuse=False)
 
 
 @api.post("/analysis/{job_id}/transcribe", status_code=202)
@@ -228,13 +256,15 @@ def start_transcription(job_id: str, user=Depends(current), db=Depends(db_sessio
     job = owned_job(db, job_id, user)
     options = dict(job.options, transcribe=True)
     options.pop("stem_mode", None)
-    return enqueue(db, user.id, job.audio_id, job.filename, job.size, options, fingerprint(options))
+    return enqueue(db, user, job.audio_id, job.filename, job.size, options, fingerprint(options))
 
 
 @api.post("/analysis/{job_id}/separate", status_code=202)
 def separate(job_id: str, body: SeparationRequest | None = None, user=Depends(current), db=Depends(db_session)):
     lock_owner(db, user.id)
     job = owned_job(db, job_id, user)
+    if user.is_guest:
+        fail(403, "ACCOUNT_REQUIRED")
     if not separation_available():
         fail(501, "SEPARATION_UNAVAILABLE")
     duration = result_fields(db, job, "duration")["duration"]
@@ -249,7 +279,7 @@ def separate(job_id: str, body: SeparationRequest | None = None, user=Depends(cu
                          .order_by(Job.created.desc()).limit(1))
     if existing and (ROOT / "audio" / job.audio_id).is_file():
         return public_job(existing)
-    return enqueue(db, user.id, job.audio_id, job.filename, job.size, options, signature, reuse=False)
+    return enqueue(db, user, job.audio_id, job.filename, job.size, options, signature, reuse=False)
 
 
 @api.get("/analysis/{job_id}/stems/{stem}")
@@ -289,6 +319,8 @@ class VisibilityUpdate(BaseModel):
 
 @api.patch("/analysis/{job_id}/visibility")
 def visibility(job_id: str, body: VisibilityUpdate, user=Depends(current), db=Depends(db_session)):
+    if user.is_guest:
+        fail(403, "ACCOUNT_REQUIRED")
     lock_owner(db, user.id)
     job = owned_job(db, job_id, user)
     if job.state != "complete":

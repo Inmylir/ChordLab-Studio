@@ -23,6 +23,11 @@ DEFAULT_MAX_SECONDS = int(os.getenv("CHORDLAB_MAX_SECONDS", "1800"))
 DEFAULT_QUOTA = int(os.getenv("CHORDLAB_QUOTA_MB", "2048")) * MB
 MIN_FREE = int(os.getenv("CHORDLAB_MIN_FREE_MB", "512")) * MB
 PARALLEL_PER_USER = int(os.getenv("CHORDLAB_ACTIVE_JOBS_PER_USER", "3"))
+GUEST_PASSWORD = "!guest"
+GUEST_SECONDS = 86400
+MAX_GUEST_JOBS = 6
+GUEST_STORAGE_BYTES = 512 * MB
+GUEST_POOL_BYTES = 2048 * MB
 
 
 def initialize():
@@ -35,7 +40,10 @@ def initialize():
     else:
         from sqlalchemy.dialects.sqlite import insert
     with engine.begin() as conn:
-        conn.execute(insert(Setting).values(name="video_import_lock", value=1).on_conflict_do_nothing())
+        conn.execute(insert(Setting).values([
+            {"name": "video_import_lock", "value": 1},
+            {"name": "guest_jobs_lock", "value": 1},
+        ]).on_conflict_do_nothing())
 
 
 if URL.startswith("sqlite"):
@@ -60,6 +68,10 @@ class User(Base):
     password: Mapped[str] = mapped_column(Text)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     retention_days: Mapped[int] = mapped_column(Integer, default=30)
+
+    @property
+    def is_guest(self):
+        return self.password == GUEST_PASSWORD
 
 
 class Login(Base):

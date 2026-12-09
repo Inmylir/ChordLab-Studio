@@ -251,17 +251,28 @@ def cleanup():
             user = db.get(User, owner)
             if not user:
                 continue
-            expired = select(Upload).where(Upload.owner == owner, Upload.updated < now - 72 * 3600)
+            guest_expired = user.is_guest and not db.scalar(
+                select(Login.digest).where(Login.owner == owner, Login.expires > now).limit(1)
+            )
+            if guest_expired and db.scalar(select(Job.id).where(Job.owner == owner, Job.state.in_(ACTIVE)).limit(1)):
+                continue
+            expired = select(Upload).where(Upload.owner == owner)
+            if not guest_expired:
+                expired = expired.where(Upload.updated < now - 72 * 3600)
             for staged in db.scalars(expired):
                 directories.append(ROOT / "uploads" / staged.id)
                 db.delete(staged)
-            expired_jobs = select(Job).where(Job.owner == owner, Job.state.not_in(ACTIVE),
-                                              Job.updated < now - user.retention_days * 86400)
+            expired_jobs = select(Job).where(Job.owner == owner, Job.state.not_in(ACTIVE))
+            if not guest_expired:
+                expired_jobs = expired_jobs.where(Job.updated < now - user.retention_days * 86400)
             for job in db.scalars(expired_jobs):
                 files.extend(remove_job(db, job))
             db.flush()
             for audio in db.scalars(select(Audio).where(Audio.owner == owner)):
                 files.extend(collect_audio(db, audio))
+            if guest_expired:
+                db.flush()
+                db.delete(user)
             db.commit()
     with Session(engine) as db:
         for exported in db.scalars(select(Export).where(Export.expires < now)):

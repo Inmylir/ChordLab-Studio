@@ -16,7 +16,7 @@ const stages = {
 };
 
 const messages = {
-  AUTH_REQUIRED: ['请重新登录。', 'Sign in again.'], LOGIN_INVALID: ['用户名或密码不正确。', 'Invalid username or password.'],
+  AUTH_REQUIRED: ['当前浏览器会话已过期。', 'This browser session has expired.'], LOGIN_INVALID: ['用户名或密码不正确。', 'Invalid username or password.'],
   INVITE_INVALID: ['邀请码无效或已使用。', 'Invitation is invalid or used.'], USERNAME_INVALID: ['用户名可包含字母、数字、点、下划线和连字符。', 'Use letters, digits, dots, underscores or hyphens.'],
   USERNAME_TAKEN: ['用户名已被使用。', 'That username is taken.'],
   AUDIO_FORMAT_INVALID: ['文件内容与所选音频格式不符。', 'The file contents do not match this audio format.'],
@@ -42,6 +42,9 @@ const messages = {
   NETWORK: ['网络连接中断。可继续上传。', 'Network interrupted. You can resume the upload.'],
   JOB_ACTIVE: ['请先取消正在运行的任务。', 'Cancel the active job first.'],
   QUEUE_LIMIT: ['你的任务队列已满。', 'Your analysis queue is full.'],
+  GUEST_QUEUE_LIMIT: ['访客分析队列已满，请稍后继续。', 'The guest queue is full. Try again shortly.'],
+  GUEST_STORAGE_FULL: ['访客存储暂时已满，请稍后再试。', 'Guest storage is full. Try again shortly.'],
+  ACCOUNT_REQUIRED: ['此操作需使用已有账号。', 'An account is required for this operation.'],
 };
 
 const modes = [
@@ -93,7 +96,8 @@ function App() {
   useEffect(() => {
     const onHash = () => setPage(location.hash.slice(1) || 'home');
     window.addEventListener('hashchange', onHash);
-    api('/auth/me').then(setUser).catch(() => setUser(null));
+    const resolveSession = session => setUser(current => current === undefined ? session : current);
+    api('/auth/me').then(resolveSession).catch(() => resolveSession(null));
     const poll = () => {
       api('/system/capabilities').then(setCaps).catch(() => {});
       api('/system/health').then(setHealth).catch(() => setHealth(null));
@@ -109,17 +113,24 @@ function App() {
   useEffect(() => {localStorage.setItem('chordlab-speed', String(speed));}, [speed]);
   useEffect(() => {localStorage.setItem('chordlab-engine', engine);}, [engine]);
 
-  const refresh = async (offset = 0) => {
+  const refresh = async (offset = 0, signal) => {
     try {
-      const rows = (await api('/history?limit=25&offset=' + offset)).items;
+      const rows = (await api('/history?limit=25&offset=' + offset, 'GET', undefined, signal)).items;
+      if (signal?.aborted) return;
       setHistory(old => offset ? [...old, ...rows] : rows);
       setMoreHistory(rows.length === 25);
     } catch (error) {
+      if (signal?.aborted) return;
       if (error.status === 401) setUser(null);
       else notify(error);
     }
   };
-  useEffect(() => {if (user) refresh();}, [user, page]);
+  useEffect(() => {
+    if (!user) return;
+    const control = new AbortController();
+    refresh(0, control.signal);
+    return () => control.abort();
+  }, [user, page]);
 
   function choose(next) {
     if (!next || controller.current) return;
@@ -133,6 +144,13 @@ function App() {
     setMessage('');
   }
 
+  async function prepareUpload(signal) {
+    if (user) return;
+    const start = () => api('/auth/guest', 'POST', undefined, signal);
+    const session = await (navigator.locks ? navigator.locks.request('chordlab-guest', {signal}, start) : start());
+    setUser(session);
+  }
+
   async function submit() {
     if (!file || controller.current) return;
     const active = new AbortController();
@@ -141,6 +159,7 @@ function App() {
     setPaused(false);
     setProgress(0);
     try {
+      await prepareUpload(active.signal);
       const uploadId = await uploadFile(file, active.signal, setProgress, setUploadedId);
       const job = await api('/analysis', 'POST', {upload_id: uploadId, mode, smooth, engine: caps?.chord_engines?.includes(engine) ? engine : 'auto'}, active.signal);
       setFile(null);
@@ -148,6 +167,7 @@ function App() {
       setProgress(null);
       navigate('project/' + job.id);
     } catch (error) {
+      if (error.status === 401) setUser(null);
       if (error.name !== 'AbortError') notify(error);
       setPaused(true);
     } finally {controller.current = null;}
@@ -170,13 +190,20 @@ function App() {
     setAuthBusy(true);
     const body = Object.fromEntries(new FormData(event.currentTarget));
     setMessage('');
-    try {setUser(await api('/auth/' + (register ? 'register' : 'login'), 'POST', body));}
+    try {
+      const account = await api('/auth/' + (register ? 'register' : 'login'), 'POST', body);
+      setHistory([]); setInvite(''); setAdminJobs(null); setUser(account);
+    }
     catch (error) {notify(error);}
     finally {setAuthBusy(false);}
   }
 
   async function logout() {
-    try {await api('/auth/logout', 'POST'); setUser(null); setHistory([]); navigate('home');}
+    try {
+      await api('/auth/logout', 'POST');
+      setUser(await api('/auth/me').catch(() => null));
+      setHistory([]); setInvite(''); setAdminJobs(null); navigate('home');
+    }
     catch (error) {notify(error);}
   }
 
@@ -226,38 +253,28 @@ function App() {
   return <div className={'shell' + (jobId && user ? ' has-workspace' : '')}>
     <header className="app-header">
       <a href="#home" className="brand" aria-label="ChordLab Studio"><span className="brand-mark"><AudioLines size={23} strokeWidth={2.6}/></span><span>ChordLab <strong>Studio</strong></span></a>
-      {user && <nav className="primary-nav" aria-label={t('主导航', 'Main navigation')}>
+      <nav className="primary-nav" aria-label={t('主导航', 'Main navigation')}>
         <a className={!historyPage && !settingsPage ? 'active' : ''} href="#home"><LayoutGrid size={16}/>{t('工作台','Studio')}</a>
         <a className={historyPage ? 'active' : ''} href="#history"><History size={16}/>{t('历史记录','History')}</a>
         <a className={settingsPage ? 'active' : ''} href="#settings"><Settings2 size={16}/>{t('设置','Settings')}</a>
-      </nav>}
+      </nav>
       <div className="head-right">
-        {user && <span className="system"><i className={health?.worker === 'ready' ? 'live' : ''}/>{health?.worker === 'ready' ? t('分析服务在线', 'Worker online') : t('等待分析服务', 'Worker unavailable')}</span>}
+        <span className="system"><i className={health?.worker === 'ready' ? 'live' : ''}/>{health?.worker === 'ready' ? t('分析服务在线', 'Worker online') : t('等待分析服务', 'Worker unavailable')}</span>
         <button className="flat-icon lang" onClick={() => setLang(1 - lang)} aria-label={t('切换到英文','Switch to Chinese')}><Globe2 size={16}/>{lang ? '中文' : 'EN'}</button>
-        {user && <button className="avatar" title={t('退出登录','Sign out')} aria-label={t('退出登录','Sign out')} onClick={logout}>{user.username.slice(0, 2).toUpperCase()}</button>}
+        {user && !user.guest && <button className="avatar" title={t('退出登录','Sign out')} aria-label={t('退出登录','Sign out')} onClick={logout}>{user.username.slice(0, 2).toUpperCase()}</button>}
       </div>
     </header>
-    {user === undefined ? <div className="center loading" role="status">{t('正在加载…', 'Loading…')}</div> : !user ?
-      <main className="auth-page">
-        <div className="auth-form panel">
-          <span className="hero-icon"><AudioLines size={28}/></span>
-          <h1>{register ? t('接受邀请','Accept invitation') : t('登录工作台','Sign in to your studio')}</h1>
-          <p>{t('访问你的私人音乐分析项目。','Access your private music projects.')}</p>
-          <form onSubmit={signIn}>
-            <label>{t('用户名','Username')}<input name="username" autoComplete="username" minLength="3" maxLength="64" required /></label>
-            <label>{t('密码','Password')}<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 12 : 1} required /></label>
-            {register && <label>{t('邀请码','Invitation code')}<input name="invite" autoComplete="off" required /></label>}
-            {message && <div role="alert" className="notice">{message}</div>}
-            <button className="primary" disabled={authBusy}>{register ? t('注册','Register') : t('登录','Sign in')}<ChevronRight size={17}/></button>
-          </form>
-          <button className="text-button" onClick={() => {setRegister(!register); setMessage('');}}>{register ? t('已有账号，返回登录','Back to sign in') : t('我有邀请码','I have an invitation')}</button>
-        </div>
-        <RecentMusic {...{t,lang}}/>
-      </main> : jobId ?
-      <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}} separation={{available:caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
+    {jobId && user ?
+      <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}} canPublish={!user.guest} separation={{available:!user.guest&&caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
       : <main className="page">
         {message && <div className="notice" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
-        {importId ? <VideoImportStatus id={importId} {...{navigate,t}}/> : settingsPage ? <>
+        {jobId ? <section className="panel job-progress">
+          <h1>{t('分析项目','Analysis project')}</h1>
+          {user === undefined ? <p role="status">{t('正在加载…','Loading…')}</p> : <>
+            <p>{t('此浏览器没有该项目的有效会话。','This browser has no active session for this project.')}</p>
+            <a className="secondary" href="#home">{t('返回工作台','Back to studio')}</a>
+          </>}
+        </section> : importId && user && !user.guest ? <VideoImportStatus id={importId} {...{navigate,t}}/> : settingsPage ? <>
           <div className="page-heading"><div><h1>{t('工作台设置','Studio settings')}</h1><p>{t('自定义分析和播放首选项。','Set your analysis and playback preferences.')}</p></div></div>
           <div className="settings-grid">
             <section className="panel settings-panel"><h2><SlidersHorizontal size={19}/>{t('分析首选项','Analysis preferences')}</h2>
@@ -273,11 +290,21 @@ function App() {
               <label>{t('默认播放速度','Default speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,2].map(v => <option key={v}>{v}</option>)}</select></label>
             </section>
             <section className="panel settings-panel"><h2><ShieldCheck size={19}/>{t('数据保留','Data retention')}</h2>
-              <form onSubmit={saveRetention}><label>{t('分析保留天数','Keep analyses for (days)')}<input name="days" type="number" min="1" max="365" defaultValue={user.retention_days}/></label><button className="secondary">{t('保存','Save')}</button></form>
-              <button className="secondary" onClick={removeAllAnalyses}>{t('删除我的全部分析数据','Delete all my analysis data')}</button>
-              <div className="set-divider"/><button className="secondary" onClick={logout}><LogOut size={15}/>{t('退出登录','Sign out')}</button>
+              {user && !user.guest ? <form onSubmit={saveRetention}><label>{t('分析保留天数','Keep analyses for (days)')}<input name="days" type="number" min="1" max="365" defaultValue={user.retention_days}/></label><button className="secondary">{t('保存','Save')}</button></form> : <p className="subtle">{t('访客项目保留 24 小时，历史记录仅在此浏览器可用。','Guest projects are kept for 24 hours. History is available in this browser.')}</p>}
+              {user && <button className="secondary" onClick={removeAllAnalyses}>{t('删除我的全部分析数据','Delete all my analysis data')}</button>}
+              {user && !user.guest && <><div className="set-divider"/><button className="secondary" onClick={logout}><LogOut size={15}/>{t('退出登录','Sign out')}</button></>}
             </section>
-            {user.admin && <section className="panel settings-panel"><h2><ShieldCheck size={19}/>{t('管理员','Administration')}</h2>
+            {(!user || user.guest) && <details className="panel settings-panel account-panel">
+              <summary>{t('使用已有账号','Use an existing account')}</summary>
+              <form onSubmit={signIn}>
+                <label>{t('用户名','Username')}<input name="username" autoComplete="username" minLength="3" maxLength="64" required /></label>
+                <label>{t('密码','Password')}<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 12 : 1} required /></label>
+                {register && <label>{t('邀请码','Invitation code')}<input name="invite" autoComplete="off" required /></label>}
+                <button className="primary" disabled={authBusy}>{register ? t('注册','Register') : t('登录','Sign in')}<ChevronRight size={17}/></button>
+              </form>
+              <button className="text-button" onClick={() => {setRegister(!register); setMessage('');}}>{register ? t('已有账号，返回登录','Back to sign in') : t('我有邀请码','I have an invitation')}</button>
+            </details>}
+            {user?.admin && <section className="panel settings-panel"><h2><ShieldCheck size={19}/>{t('管理员','Administration')}</h2>
               <div className="inline-wrap"><button className="secondary" onClick={() => adminAction('invites', 'POST')}>{t('生成邀请码','Create invitation')}</button>
               <button className="secondary" onClick={() => adminAction('jobs', 'GET')}>{t('任务队列','Task queue')}</button></div>
               {invite && <label>{t('一次性邀请码（7 天有效）','Single-use invitation (7 days)')}<input readOnly value={invite} onFocus={e => e.target.select()}/></label>}
@@ -321,10 +348,10 @@ function App() {
                   <span className="mode-icon"><Icon size={19}/></span><span className="mode-text"><strong>{title[lang]}</strong><small>{desc[lang]}</small></span><span className="mode-radio"/>
                 </button>)}
               </div>
-              <p className="private-note"><ShieldCheck size={15}/>{t('音频在自己的服务器上处理。','Audio is processed on your server.')}</p>
+              <p className="private-note"><ShieldCheck size={15}/>{!user || user.guest ? t('访客分析保留 24 小时，仅在此浏览器可访问。','Guest analyses are available in this browser for 24 hours.') : t('音频在自己的服务器上处理。','Audio is processed on your server.')}</p>
             </section>
           </div>}
-          {!historyPage && <VideoImportForm {...{caps,mode,smooth,navigate,t}}/>}
+          {!historyPage && user && !user.guest && <VideoImportForm {...{caps,mode,smooth,navigate,t}}/>}
           {!historyPage && <RecentMusic {...{t,lang}}/>}
           <section className="history" aria-label={t('分析记录','Analysis history')}>
             <div className="section-head"><h2><History size={20}/>{historyPage ? t('分析历史','Analysis history') : t('最近分析','Recent analyses')}</h2>

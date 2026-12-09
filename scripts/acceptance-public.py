@@ -1,4 +1,4 @@
-"""End-to-end checks for a live ChordLab HTTPS site using two regular accounts."""
+"""End-to-end checks for a live ChordLab HTTPS site using two isolated sessions."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from getpass import getpass
@@ -40,6 +40,15 @@ class Client:
 
     def login(self, name, password):
         _, headers = self.request("/auth/login", "POST", {"username": name, "password": password})
+        self.set_cookie(headers)
+
+    def start_guest(self):
+        profile, headers = self.request("/auth/guest", "POST")
+        assert profile["guest"] and not profile["admin"]
+        self.set_cookie(headers)
+        self.request("/admin/jobs", expected=403)
+
+    def set_cookie(self, headers):
         cookie = headers["Set-Cookie"]
         for value in ("secure", "httponly", "samesite=strict"):
             assert value in cookie.lower(), "Unexpected authentication cookie"
@@ -71,8 +80,9 @@ def upload(owner, other, file):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True)
-    parser.add_argument("--owner", required=True)
-    parser.add_argument("--other", required=True)
+    parser.add_argument("--guest", action="store_true", help="Use private guest sessions")
+    parser.add_argument("--owner")
+    parser.add_argument("--other")
     parser.add_argument("--audio", type=Path, required=True)
     args = parser.parse_args()
     if not args.target.startswith("https://"):
@@ -81,8 +91,14 @@ def main():
     _, _ = guest.request("/system/health")
     recent, _ = guest.request("/public/recent")
     assert "items" in recent
-    owner.login(args.owner, os.environ.get("CHORDLAB_ACCEPT_OWNER_PASSWORD") or getpass("Owner account password: "))
-    other.login(args.other, os.environ.get("CHORDLAB_ACCEPT_OTHER_PASSWORD") or getpass("Other account password: "))
+    if args.guest:
+        owner.start_guest()
+        other.start_guest()
+    else:
+        if not (args.owner and args.other):
+            parser.error("Supply --owner and --other, or use --guest.")
+        owner.login(args.owner, os.environ.get("CHORDLAB_ACCEPT_OWNER_PASSWORD") or getpass("Owner account password: "))
+        other.login(args.other, os.environ.get("CHORDLAB_ACCEPT_OTHER_PASSWORD") or getpass("Other account password: "))
     upload_id, parts = upload(owner, other, args.audio)
     job, _ = owner.request("/analysis", "POST", {"upload_id": upload_id, "mode": "standard"}, expected=202)
     endpoint = "/analysis/" + job["id"]
@@ -112,9 +128,10 @@ def main():
     assert "no-store" in midi_headers["Cache-Control"]
     other.request(midi_path, expected=404)
     guest.request(midi_path, expected=401)
-    owner.request("/auth/logout", "POST", expected=204)
-    owner.request(endpoint + "/notes", expected=401)
-    other.request("/auth/logout", "POST", expected=204)
+    if not args.guest:
+        owner.request("/auth/logout", "POST", expected=204)
+        owner.request(endpoint + "/notes", expected=401)
+        other.request("/auth/logout", "POST", expected=204)
     print(json.dumps({"elapsed_analysis_seconds":round(time.monotonic() - report_start, 2), "bytes":args.audio.stat().st_size,
                       "parts":parts, "duration":report["duration"], "chords":len(chords["items"]),
                       "notes":len(notes["items"]), "midi_bytes":len(midi),

@@ -26,6 +26,8 @@ def status_info(task):
 
 @router.post("/video-imports", status_code=202)
 def queue_video(body: VideoRequest, user=Depends(current), db=Depends(db_session)):
+    if user.is_guest:
+        fail(403, "ACCOUNT_REQUIRED")
     if not fetch_endpoint():
         fail(503, "VIDEO_IMPORT_DISABLED")
     try:

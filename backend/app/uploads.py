@@ -6,13 +6,13 @@ import time
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from .audio import ALLOWED_SUBTYPES, signature_ok
 from .auth import current, db_session, fail
-from .db import Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_QUOTA, ROOT, Upload, User, limit_value, lock_owner, low_disk, stored_bytes
+from .db import Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_QUOTA, GUEST_PASSWORD, GUEST_POOL_BYTES, GUEST_STORAGE_BYTES, ROOT, Setting, Upload, User, limit_value, lock_owner, low_disk, stored_bytes
 
 router = APIRouter(prefix="/uploads")
 
@@ -67,8 +67,19 @@ def init(body: UploadRequest, user: User = Depends(current), db: Session = Depen
         fail(413, "UPLOAD_TOO_LARGE")
     stored = stored_bytes(db, user.id)
     reserved = db.scalar(select(func.sum(Upload.size)).where(Upload.owner == user.id, Upload.done.is_(False))) or 0
-    if stored + reserved + body.size > limit_value(db, "quota_bytes", DEFAULT_QUOTA):
+    quota = limit_value(db, "quota_bytes", DEFAULT_QUOTA)
+    if user.is_guest:
+        quota = min(quota, GUEST_STORAGE_BYTES)
+    if stored + reserved + body.size > quota:
         fail(413, "STORAGE_QUOTA")
+    if user.is_guest:
+        db.execute(update(Setting).where(Setting.name == "guest_jobs_lock").values(value=1))
+        guest_audio = db.scalar(select(func.sum(Audio.size)).join(User, User.id == Audio.owner)
+                                .where(User.password == GUEST_PASSWORD)) or 0
+        guest_pending = db.scalar(select(func.sum(Upload.size)).join(User, User.id == Upload.owner)
+                                  .where(User.password == GUEST_PASSWORD, Upload.done.is_(False))) or 0
+        if guest_audio + guest_pending + body.size > GUEST_POOL_BYTES:
+            fail(507, "GUEST_STORAGE_FULL")
     if low_disk():
         fail(507, "DISK_LOW")
     upload = Upload(owner=user.id, filename=filename, size=body.size, resume=body.resume_key)

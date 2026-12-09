@@ -6,10 +6,12 @@ test('imports a real public video and shares only the completed summary', async 
   test.skip(!video, 'Set CHORDLAB_E2E_VIDEO to a licensed video on an enabled provider.');
   const password = process.env.CHORDLAB_E2E_PASSWORD || readFileSync('../.local/browser-test-pass', 'utf8').trim();
 
-  await page.goto('/');
+  await page.goto('/#settings');
+  await page.getByText('使用已有账号', {exact:true}).click();
   await page.getByLabel('用户名').fill(process.env.CHORDLAB_E2E_USER || 'test-studio');
   await page.getByLabel('密码').fill(password);
   await page.getByRole('button', {name:'登录', exact:true}).click();
+  await page.getByRole('link', {name:'工作台', exact:true}).click();
   await expect(page.getByRole('heading', {name:'从视频链接分析'})).toBeVisible();
   await page.getByLabel('公开视频链接').fill('分享视频 ' + video);
   await page.getByRole('button', {name:'提取音频并分析'}).click();

@@ -5,17 +5,18 @@ import time
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import Cookie, Depends, HTTPException, Request, Response
+from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from .db import Limit, Login, SECURE_COOKIE, User, engine
+from .db import GUEST_SECONDS, Limit, Login, SECURE_COOKIE, User, engine
 
 PASSWORDS = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
 TIMING_HASH = PASSWORDS.hash("chordlab-authentication-placeholder")
 COOKIE = "__Host-chordlab" if SECURE_COOKIE else "chordlab"
+GUEST_COOKIE = "__Host-chordlab-guest" if SECURE_COOKIE else "chordlab-guest"
 SESSION_SECONDS = 7 * 86400
 USERNAME = re.compile(r"[a-z0-9][a-z0-9._-]{2,63}")
 
@@ -60,9 +61,17 @@ def user_from_token(db, token):
                      .where(Login.digest == digest(token), Login.expires > time.time()))
 
 
-def current(request: Request, session: str | None = Cookie(default=None, alias=COOKIE)) -> User:
+def browser_user(db, request):
+    account = user_from_token(db, request.cookies.get(COOKIE))
+    if account and not account.is_guest:
+        return account
+    guest = user_from_token(db, request.cookies.get(GUEST_COOKIE))
+    return guest if guest and guest.is_guest else None
+
+
+def current(request: Request) -> User:
     with Session(engine) as db:
-        user = user_from_token(db, session)
+        user = browser_user(db, request)
         if user is None:
             fail(401, "AUTH_REQUIRED")
         db.expunge(user)
@@ -79,6 +88,8 @@ def admin(user: User = Depends(current)):
 
 def verify_login(db, username, password):
     user = db.scalar(select(User).where(User.username == username.lower()))
+    if user and user.is_guest:
+        user = None
     try:
         PASSWORDS.verify(user.password if user else TIMING_HASH, password)
     except (VerificationError, InvalidHashError):
@@ -90,7 +101,8 @@ def login(db, response: Response, user: User, old_token: str | None = None):
     if old_token and len(old_token) == 43:
         db.execute(delete(Login).where(Login.digest == digest(old_token)))
     token = secrets.token_urlsafe(32)
-    db.add(Login(digest=digest(token), owner=user.id, expires=time.time() + SESSION_SECONDS))
+    cookie, ttl = (GUEST_COOKIE, GUEST_SECONDS) if user.is_guest else (COOKIE, SESSION_SECONDS)
+    db.add(Login(digest=digest(token), owner=user.id, expires=time.time() + ttl))
     db.commit()
-    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, secure=SECURE_COOKIE,
+    response.set_cookie(cookie, token, max_age=ttl, secure=SECURE_COOKIE,
                         httponly=True, samesite="strict", path="/")
