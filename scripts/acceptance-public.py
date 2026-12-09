@@ -77,6 +77,29 @@ def upload(owner, other, file):
     return report["id"], report["part_count"]
 
 
+def finished_analysis(owner, job):
+    endpoint = "/analysis/" + job["id"]
+    started = time.monotonic()
+    while job["state"] in {"queued", "running"} and time.monotonic() - started < 480:
+        time.sleep(1)
+        job, _ = owner.request(endpoint + "/status")
+    assert job["state"] == "complete", job["state"]
+    report, _ = owner.request(endpoint)
+    assert report["midi_state"] == "completed" and report["models"]["chord"]
+    return endpoint, report, round(time.monotonic() - started, 2)
+
+
+def export_midi(owner, other, guest, endpoint):
+    export, _ = owner.request(endpoint + "/export", "POST", {"format": "mid"}, expected=201)
+    midi_path = export["url"].removeprefix("/api/v1")
+    midi, midi_headers = owner.request(midi_path, raw=True)
+    assert midi[:4] == b"MThd" and struct.unpack(">H", midi[8:10]) == (1,)
+    assert "no-store" in midi_headers["Cache-Control"]
+    other.request(midi_path, expected=404)
+    guest.request(midi_path, expected=401)
+    return midi
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True)
@@ -84,6 +107,8 @@ def main():
     parser.add_argument("--owner")
     parser.add_argument("--other")
     parser.add_argument("--audio", type=Path, required=True)
+    parser.add_argument("--piano", action="store_true", help="Verify the piano profile on the same audio after general analysis")
+    parser.add_argument("--midi-output", type=Path, help="Save the verified MIDI locally. With --piano saves the piano export.")
     args = parser.parse_args()
     if not args.target.startswith("https://"):
         parser.error("Public acceptance requires an HTTPS origin.")
@@ -101,14 +126,7 @@ def main():
         other.login(args.other, os.environ.get("CHORDLAB_ACCEPT_OTHER_PASSWORD") or getpass("Other account password: "))
     upload_id, parts = upload(owner, other, args.audio)
     job, _ = owner.request("/analysis", "POST", {"upload_id": upload_id, "mode": "standard"}, expected=202)
-    endpoint = "/analysis/" + job["id"]
-    report_start = time.monotonic()
-    while job["state"] in {"queued", "running"} and time.monotonic() - report_start < 480:
-        time.sleep(1)
-        job, _ = owner.request(endpoint + "/status")
-    assert job["state"] == "complete", job["state"]
-    report, _ = owner.request(endpoint)
-    assert report["midi_state"] == "completed" and report["models"]["chord"]
+    endpoint, report, elapsed = finished_analysis(owner, job)
     with ThreadPoolExecutor(max_workers=4) as workers:
         wave, chords, notes, beats = [response[0] for response in workers.map(
             owner.request, (endpoint + p for p in ("/waveform", "/chords", "/notes", "/beats"))
@@ -121,21 +139,35 @@ def main():
     other.request(endpoint + "/notes", expected=404)
     other.request(endpoint + "/audio", expected=404)
     guest.request(endpoint + "/audio", expected=401)
-    export, _ = owner.request(endpoint + "/export", "POST", {"format": "mid"}, expected=201)
-    midi_path = export["url"].removeprefix("/api/v1")
-    midi, midi_headers = owner.request(midi_path, raw=True)
-    assert midi[:4] == b"MThd" and struct.unpack(">H", midi[8:10]) == (1,)
-    assert "no-store" in midi_headers["Cache-Control"]
-    other.request(midi_path, expected=404)
-    guest.request(midi_path, expected=401)
+    midi = export_midi(owner, other, guest, endpoint)
+    result = {"elapsed_analysis_seconds": elapsed, "bytes": args.audio.stat().st_size,
+              "parts": parts, "duration": report["duration"], "chords": len(chords["items"]),
+              "notes": len(notes["items"]), "midi_bytes": len(midi),
+              "range": "206 bytes 0-1023", "cache_status": headers.get("CF-Cache-Status"), "isolation": "passed"}
+    if args.piano:
+        assert report["models"]["midi_decoder"] == "sample-clock-v1:general"
+        action = endpoint + "/transcribe"
+        request = {"profile": "piano"}
+        other.request(action, "POST", request, expected=404)
+        piano, _ = owner.request(action, "POST", request, expected=202)
+        assert piano["id"] != job["id"]
+        piano_endpoint, piano_report, piano_elapsed = finished_analysis(owner, piano)
+        profile = piano_report["models"]["midi_decoder"]
+        assert profile == "sample-clock-v1:piano"
+        piano_notes, _ = owner.request(piano_endpoint + "/notes")
+        assert piano_notes["items"] and piano_notes["items"] != notes["items"]
+        midi = export_midi(owner, other, guest, piano_endpoint)
+        cached, _ = owner.request(action, "POST", request, expected=202)
+        assert cached["cached"] is True
+        result["piano"] = {"profile": profile, "seconds": piano_elapsed,
+                           "notes": len(piano_notes["items"]), "midi_bytes": len(midi)}
+    if args.midi_output:
+        args.midi_output.write_bytes(midi)
     if not args.guest:
         owner.request("/auth/logout", "POST", expected=204)
         owner.request(endpoint + "/notes", expected=401)
         other.request("/auth/logout", "POST", expected=204)
-    print(json.dumps({"elapsed_analysis_seconds":round(time.monotonic() - report_start, 2), "bytes":args.audio.stat().st_size,
-                      "parts":parts, "duration":report["duration"], "chords":len(chords["items"]),
-                      "notes":len(notes["items"]), "midi_bytes":len(midi),
-                      "range":"206 bytes 0-1023", "cache_status":headers.get("CF-Cache-Status"), "isolation":"passed"}))
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":
