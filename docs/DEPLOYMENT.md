@@ -30,3 +30,18 @@ docker compose exec api python -m app.cli create-admin studio-admin
 ## 使用归档发布
 
 腾讯云实例使用独立归档发布。先核对新归档 SHA-256，保存现有版本归档并运行备份。将已验证的新归档解压到 `/opt/chordlab`，保留实例的 `.env` 和 `secrets/`，再运行 `bash scripts/deploy.sh`。要回滚代码，使用相同流程解压上一次验证通过的发布归档并重建。若发布涉及 schema 迁移，在隔离环境验证数据恢复后再按恢复流程处理。
+
+## 已上线实例
+
+公网入口为 [ChordLab Studio](https://chord.inmylirtorikka.space/)。专用 `chordlab-studio` Tunnel 连接 `http://web:8080`。Cloudflare DNS 使用代理 CNAME，缓存规则仅匹配此主机名及 `/api/`。访客可浏览已公开摘要，申请邀请码后可使用分析。分析、音频及下载由项目账号授权。当前应用的登录节流包含账号级限额。来自 Tunnel 的请求共用源代理的网络地址，因此应用按源 IP 统计的登录限额在该代理的访客之间共享。
+
+公网验收可用两位独立的受邀用户和合法的 4 MiB 以上已有音乐文件执行。密码由脚本在终端交互读取。
+
+```bash
+python scripts/acceptance-public.py --target https://chord.inmylirtorikka.space \
+  --owner acceptance-owner --other acceptance-guest --audio /path/to/sample.flac
+```
+
+## 可选分轨
+
+生产低内存配置默认不安装 Demucs，保留标准复调 MIDI。可在内存和磁盘充足的 Linux 环境先执行 `bash scripts/download-demucs.sh` 将校验过的权重写入数据卷。在 `.env` 设置 `CHORDLAB_WITH_DEMUCS=1`、`CHORDLAB_DEMUCS_CHECKPOINT=/data/models/955717e8-8726e21a.th`，并按实测提高 `CHORDLAB_WORKER_MEMORY` 后重新构建和启动服务。当前实现把 600 秒音频分轨设为上限。分轨任务失败时原分析可继续使用。保留期内，分轨音频和原始音频同样要求访问权限。

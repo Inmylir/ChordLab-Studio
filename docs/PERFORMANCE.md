@@ -56,3 +56,11 @@ Docker 事件确认 0.1.4 的 API 因 OOM 退出（137）。0.1.5 的实测结�
 腾讯云使用 Blender Video 主站的公开影片 Caminandes 3: Llamigos（Blender Foundation，CC BY），31.61 秒完成 150.14 秒视频的提取、分析、HTTP Range、MIDI 下载及未登录摘要读取，产生 94 个和弦区间。该片用于端到端功能验证，未计入基准准确率。[Blender Video](https://video.blender.org/w/5ruRYckTcQMTMQvyqMnVsr) · [Blender Studio 许可说明](https://studio.blender.org/blog/caminandes-3-caminandes-on-creative-commons-blog/)
 
 同一发布版的 30 分钟真实录音循环样本用时 139.40 秒，四路并读与 15,478 音符的 MIDI 下载均通过。cgroup 记录的峰值为 Worker 530,608,128 字节、API 235,917,312 字节、提取器 148,008,960 字节。三者 OOM kill 计数均为 0，API 重启 0 次。
+
+## 2026-12-09 公网入口与 CPU 分轨实测
+
+Cloudflare 公网入口用 6,192,478 字节的 3 分钟 FLAC 循环样本执行两片断点续传。v0.2.1 从入队到验证完成 22.92 秒，返回 28 个和弦区间和 1,528 个音符。MIDI 大小为 12,169 字节。源音频 `Range: bytes=0-1023` 返回 206，API 边缘状态为 `DYNAMIC`。两个登录用户和一个访客通过访问隔离检查。独立目录恢复验证 16 个已完成项目和对应播放记录。
+
+开发机对 SWD SC06 一段 32 秒的钢琴与人声录音，使用 CPU Demucs 加 Basic Pitch 经 API 流程耗时 30.37 秒。产生四路音频，三个分离声部共产生 308 个预测音符，原曲转录 165 个。ZIP 中的原曲与多轨 MIDI 分别解析通过。分离类别和音符计数仅用于功能核对。
+
+同一公网样本在 v0.2.2 重跑用时 23.18 秒，生成的音符计数、MIDI 字节、Range 响应与边缘缓存状态一致。Worker 峰值为 471,126,016 字节，API 峰值为 149,987,328 字节，OOM kill 计数均为 0。Web 继续只监听回环端口。

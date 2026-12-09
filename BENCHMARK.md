@@ -94,3 +94,60 @@ bash scripts/benchmark.sh /path/to/GuitarSet --split held-out \
   --models btc-onnx btc-overlap btc-tuned btc-temporal \
   btc-cl-int8 chordnet-2e1d-int8 ensemble btc-fusion --output held-out.json
 ```
+
+## 独立古典声乐和钢琴和弦测试
+
+使用 Schubert Winterreise Dataset v2.1 附带的 Hugo Wolf Society（HU33）及 Randall Scarlata 和 Jeremy Denk（SC06）录音，覆盖 24 首作品、48 条完整演出、8,123.51 秒。采用发布的音频对齐和弦标注，绝对低音转换成相对音级。曲首、曲尾及标注间空隙按无和弦计入，没有移除困难区段。此数据未用于本项目调参。权重上游没有提供足以排除所有音频重叠的逐曲训练清单。[数据与许可](https://zenodo.org/records/10839767)
+
+| 指标 | BTC 基线 | BTC + BTC-CL INT8 |
+| --- | ---: | ---: |
+| Major/Minor WCSR | 72.18% | 74.23% |
+| HU33 Major/Minor WCSR | 72.74% | 74.95% |
+| SC06 Major/Minor WCSR | 71.59% | 73.50% |
+| 根音 | 73.25% | 75.14% |
+| Major/Minor/Bass | 57.42% | 59.24% |
+| 七和弦 | 64.69% | 67.40% |
+| 完整标签 | 46.08% | 48.12% |
+| 复杂和弦完整标签 | 18.54% | 19.85% |
+| 转位完整标签 | 0.03% | 0.04% |
+| 150 ms 边界精确率 / 召回率 | 42.39% / 56.13% | 54.68% / 52.27% |
+| 有声标签输出覆盖率 | 92.59% | 93.27% |
+| 有参考和弦却输出 N | 5.69% | 4.99% |
+
+转位完整标签在 2,299.18 秒有标注转位或斜杠低音的区间内评分。两种标准模式在该类录音上的精确低音识别均很弱。融合模型在该集依然低于 80% 验收线。两套独立报告应分别解读，范围仍缺游戏及电子录音的大规模人工标注。
+
+```bash
+PYTHONPATH=backend OPENBLAS_NUM_THREADS=1 CHORDLAB_MODEL_THREADS=1 \
+  python evaluation/swd_chords.py /path/to/Schubert_Winterreise_Dataset_v2-1.zip \
+  --output evaluation/results/swd-chords.json
+```
+
+[逐条录音及分演出指标](evaluation/results/swd-chords.json)
+
+
+## 独立钢琴 MIDI 转录测试
+
+Saarland Music Data v2 发布的 50 首 Disklavier 演出，共 16,996.54 秒，保留全部原始时长。标签采用同步 MIDI 的实际 Note Off，未应用踏板延音。模型为 Basic Pitch 0.4.0 ICASSP 2022 ONNX。作者论文列出的训练语料未包含 SMD v2。每曲通过 mir_eval 0.8.2 计分后取算术平均。起音容差 50 ms，音高容差 50 cents，音末容差取 50 ms 或参考音长的 20%，以较大者为准。音高帧指标为每 10 ms 音高集合的交并比，跨曲平均。[SMD v2](https://zenodo.org/records/13753319) · [Basic Pitch 论文](https://arxiv.org/abs/2203.09893)
+
+| 指标 | 实测 |
+| --- | ---: |
+| Note Onset F1 | 73.49% |
+| Note Onset + Offset F1 | 15.49% |
+| Note Onset 精确率 / 召回率 | 74.10% / 74.73% |
+| 10 ms 音高集合交并比 | 42.81% |
+| 参考音符 / 估计音符 | 151,206 / 139,531 |
+| 漏检 / 误检 | 49,286 / 37,611 |
+
+Basic Pitch 在这套真钢琴数据上更擅长定位起音。严格起止匹配依然较弱，成品 MIDI 在精细演奏编辑前应核对时值。有踏板录音里，声学尾音可能持续到物理琴键松开之后。上述测试未估计踏板对差异的贡献。开发机 CPU 完成这批转录和指标计算用时 399.51 秒。
+
+```bash
+python evaluation/fetch_smd.py /path/to/smd-v2
+PYTHONPATH=backend OPENBLAS_NUM_THREADS=1 CHORDLAB_MODEL_THREADS=1 \
+  python evaluation/smd_midi.py /path/to/smd-v2 --output evaluation/results/smd-midi.json
+```
+
+[逐曲 CSV](evaluation/results/smd-midi.csv) · [汇总与模型校验](evaluation/results/smd-midi.json)
+
+### 真实 MIDI 导入
+
+MuseScore Studio 4.7.8 对一份真实视频分析导出的 Type 1 MIDI 执行导入，生成 282,340 字节的 MusicXML。输入包含 518 个 Note On，输出乐谱包含一声部和 598 个带音高的记谱元素。XML 元素可拆分同一个跨拍音，因此两项计数分别报告。未在仓库提交媒体或导出文件。

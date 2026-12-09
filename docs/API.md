@@ -11,7 +11,7 @@
 - `POST /analysis` 提交 `upload_id, mode, smooth, transcribe, engine`。轮询 `GET /analysis/{id}/status`。状态分为 queued、running、complete、failed 和 cancelled。阶段来自实际进度回报。
 - `GET /analysis/{id}` 返回概要和理论结果。`/waveform` 返回峰值和采样间隔。`/chords`、`/keys`、`/beats`、`/structure`、`/notes` 返回具体数据。
 - `PATCH /analysis/{id}/chords` 与 `/notes` 提交 `version` 和完整 `items`，并发版本冲突返回 409。`items: null` 恢复模型优化结果。
-- `POST /analysis/{id}/transcribe` 新建或复用带复调转录的任务。`/separate` 在当前发布返回 501。
+- `POST /analysis/{id}/transcribe` 新建或复用带复调转录的任务。`POST /analysis/{id}/separate` 在部署启用 Demucs 后接收 `source`（`all`、`accompaniment`、`vocals` 或 `bass`），返回新的分析任务。未启用时返回 501。所属用户可对 `GET /analysis/{id}/stems/{stem}` 发起 Range 请求。分离模式在 `GET /system/capabilities` 报告可用性和限长。
 - `POST /analysis/{id}/export` 选择格式、原始/优化/编辑来源和 MIDI 类型。返回账户限定、1 小时有效的下载 URL。
 - `GET /history` 适用偏移分页。`POST /analysis/{id}/cancel` 可取消等待或运行任务。`/retry` 启动独立重试。
 - `GET /system/health` 分别报告数据库和 Worker 心跳。`/system/capabilities` 报告运行限制和可用的 `chord_engines`。自动引擎随模式和已安装权重选用 BTC 融合、BTC 时序或 Chroma。标准和高精度任务可显式选择已安装的 `classic`、`temporal`、`fusion`、`btc-cl-int8`、`chordnet-2e1d-int8` 或 `ensemble`。
