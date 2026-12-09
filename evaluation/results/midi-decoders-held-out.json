@@ -1,0 +1,112 @@
+{
+  "dataset": "Saarland Music Data: MIDI-Audio Piano Music v2",
+  "doi": "10.5281/zenodo.13753319",
+  "split": "held-out",
+  "files": [
+    "Bach_BWV875-01_002_20090916-SMD",
+    "Bach_BWV875-02_002_20090916-SMD",
+    "Bartok_SZ080-01_002_20110315-SMD",
+    "Bartok_SZ080-02_002_20110315-SMD",
+    "Bartok_SZ080-03_002_20110315-SMD",
+    "Beethoven_Op027No1-01_003_20090916-SMD",
+    "Beethoven_Op027No1-02_003_20090916-SMD",
+    "Beethoven_Op027No1-03_003_20090916-SMD",
+    "Beethoven_Op031No2-01_002_20090916-SMD",
+    "Beethoven_Op031No2-02_002_20090916-SMD",
+    "Beethoven_Op031No2-03_002_20090916-SMD",
+    "Beethoven_WoO080_001_20081107-SMD",
+    "Brahms_Op005-01_002_20110315-SMD",
+    "Brahms_Op010No1_003_20090916-SMD",
+    "Brahms_Op010No2_003_20090916-SMD",
+    "Chopin_Op010-03_007_20100611-SMD",
+    "Chopin_Op010-04_007_20100611-SMD",
+    "Chopin_Op028-01_003_20100611-SMD",
+    "Chopin_Op028-03_003_20100611-SMD",
+    "Chopin_Op028-04_003_20100611-SMD",
+    "Chopin_Op028-11_003_20100611-SMD",
+    "Chopin_Op028-15_006_20100611-SMD",
+    "Chopin_Op028-17_005_20100611-SMD",
+    "Chopin_Op029_004_20100611-SMD",
+    "Chopin_Op048No1_007_20100611-SMD",
+    "Haydn_Hob017No4_003_20090916-SMD",
+    "Haydn_HobXVINo52-01_008_20110315-SMD",
+    "Haydn_HobXVINo52-02_008_20110315-SMD",
+    "Haydn_HobXVINo52-03_008_20110315-SMD",
+    "Liszt_KonzertetuedeNo2LaLeggierezza_003_20090916-SMD",
+    "Mozart_KV265_006_20110315-SMD",
+    "Mozart_KV398_002_20110315-SMD",
+    "Rachmaninoff_Op036-01_007_20110315-SMD",
+    "Rachmaninoff_Op036-02_007_20110315-SMD",
+    "Rachmaninoff_Op036-03_007_20110315-SMD",
+    "Ravel_JeuxDEau_008_20110315-SMD",
+    "Skryabin_Op008No8_003_20090916-SMD"
+  ],
+  "jobs": 5,
+  "analysis_seconds": 298.2129973000265,
+  "model": "basic-pitch-0.4.0-icassp2022-onnx",
+  "sha256": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+  "mir_eval": "0.8.2",
+  "models": {
+    "legacy": {
+      "decoder_settings": null,
+      "duration": 11761.264943310656,
+      "macro": {
+        "onset_f1": 0.7264353045597751,
+        "onset_offset_f1": 0.13248489905786123,
+        "onset_precision": 0.7359320036381263,
+        "onset_recall": 0.7377377681419219,
+        "frame_pitch_accuracy": 0.4105658702131244
+      },
+      "totals": {
+        "reference_notes": 103555,
+        "predicted_notes": 95791,
+        "false_negatives": 33038,
+        "false_positives": 25274
+      }
+    },
+    "sample_clock": {
+      "decoder_settings": [
+        0.5,
+        0.3,
+        10,
+        11
+      ],
+      "duration": 11761.264943310656,
+      "macro": {
+        "onset_f1": 0.7268374202956162,
+        "onset_offset_f1": 0.13309221924722503,
+        "onset_precision": 0.7362271677140774,
+        "onset_recall": 0.7382621507704493,
+        "frame_pitch_accuracy": 0.41202063168104086
+      },
+      "totals": {
+        "reference_notes": 103555,
+        "predicted_notes": 95835,
+        "false_negatives": 32989,
+        "false_positives": 25269
+      }
+    },
+    "strong_onsets": {
+      "decoder_settings": [
+        0.6,
+        0.45,
+        5,
+        7
+      ],
+      "duration": 11761.264943310656,
+      "macro": {
+        "onset_f1": 0.75834810315855,
+        "onset_offset_f1": 0.24207334567735395,
+        "onset_precision": 0.8188817284793614,
+        "onset_recall": 0.723427946855771,
+        "frame_pitch_accuracy": 0.4281945197195734
+      },
+      "totals": {
+        "reference_notes": 103555,
+        "predicted_notes": 84036,
+        "false_negatives": 34228,
+        "false_positives": 14709
+      }
+    }
+  }
+}

@@ -51,12 +51,13 @@ def midi_events(path, duration):
 
 def arrays(events):
     times = np.asarray([(start, end) for start, end, _ in events]).reshape(-1, 2)
-    pitches = np.asarray([pitch for _, _, pitch in events], dtype=np.int16)
+    pitches = np.asarray([pitch for _, _, pitch in events], dtype=np.float64)
     return times, pitches
 
 
 def frame_presence(events, frame_count):
     times, pitches = arrays(events)
+    pitches = np.rint(pitches).astype(np.int16)
     starts, ends = np.clip(np.ceil(times * 100 - 1e-8).astype(np.int64), 0, frame_count).T
     counts = np.zeros((frame_count + 1, 128), dtype=np.int16)
     np.add.at(counts, (starts, pitches), 1)
@@ -64,23 +65,43 @@ def frame_presence(events, frame_count):
     return np.cumsum(counts[:-1], dtype=np.int16, axis=0) > 0
 
 
+def match_counts(ref_time, ref_pitch, est_time, est_pitch):
+    if np.any(ref_pitch != np.rint(ref_pitch)) or np.any(est_pitch != np.rint(est_pitch)):
+        reference_hz = 440 * 2 ** ((ref_pitch - 69) / 12)
+        estimated_hz = 440 * 2 ** ((est_pitch - 69) / 12)
+        onset = mir_eval.transcription.match_notes(ref_time, reference_hz, est_time, estimated_hz, offset_ratio=None)
+        complete = mir_eval.transcription.match_notes(ref_time, reference_hz, est_time, estimated_hz)
+        return len(onset), len(complete)
+    onset_hits, interval_hits = 0, 0
+    # Integer MIDI pitches must agree under the standard 50-cent tolerance.
+    # Each pitch is a disconnected matching graph, so full-song scores can be
+    # computed without allocating a cross-product of every note in the song.
+    for pitch in np.intersect1d(ref_pitch, est_pitch):
+        expected = ref_time[ref_pitch == pitch]
+        observed = est_time[est_pitch == pitch]
+        frequency = 440 * 2 ** ((int(pitch) - 69) / 12)
+        expected_hz = np.full(len(expected), frequency)
+        observed_hz = np.full(len(observed), frequency)
+        onset_hits += len(mir_eval.transcription.match_notes(expected, expected_hz, observed, observed_hz, offset_ratio=None))
+        interval_hits += len(mir_eval.transcription.match_notes(expected, expected_hz, observed, observed_hz))
+    return onset_hits, interval_hits
+
+
 def score(reference, prediction, duration):
     ref_time, ref_pitch = arrays(reference)
     est_time, est_pitch = arrays(prediction)
-    r_hz = 440 * (2 ** ((ref_pitch - 69) / 12))
-    p_hz = 440 * (2 ** ((est_pitch - 69) / 12))
-    onset = mir_eval.transcription.precision_recall_f1_overlap(ref_time, r_hz, est_time, p_hz, offset_ratio=None)
-    both = mir_eval.transcription.precision_recall_f1_overlap(ref_time, r_hz, est_time, p_hz)
+    onset_hits, interval_hits = match_counts(ref_time, ref_pitch, est_time, est_pitch)
+    count = len(reference) + len(prediction)
     frames = math.ceil(duration * 100)
     ref_frame = frame_presence(reference, frames)
     est_frame = frame_presence(prediction, frames)
     correct = np.count_nonzero(ref_frame & est_frame)
     union = np.count_nonzero(ref_frame | est_frame)
-    true_positives = round(onset[1] * len(reference))
-    return {"onset_f1":onset[2], "onset_offset_f1":both[2], "onset_precision":onset[0], "onset_recall":onset[1],
+    return {"onset_f1": 2 * onset_hits / max(1, count), "onset_offset_f1": 2 * interval_hits / max(1, count),
+            "onset_precision": onset_hits / max(1, len(prediction)), "onset_recall": onset_hits / max(1, len(reference)),
             "frame_pitch_accuracy": correct / max(1, union), "reference_notes":len(reference),
-            "predicted_notes":len(prediction), "false_negatives":len(reference)-true_positives,
-            "false_positives":len(prediction)-true_positives}
+            "predicted_notes":len(prediction), "false_negatives":len(reference)-onset_hits,
+            "false_positives":len(prediction)-onset_hits}
 
 
 def main():

@@ -16,7 +16,7 @@
 
 GuitarSet 的边界召回率从 61.60% 变为 61.43%。SWD 的转位完整标签仍为 0.04%。MIREX 单曲基线 WCSR 分别为《Electra Glider》57.52% 和《You were a puppet master》91.53%。两首歌风格不同，样本量不足以概括流行或电子音乐。各数据集的完整标签、七和弦、转位、边界、未识别时长及覆盖率见 [汇总 JSON](../evaluation/results/chord-decoders.json) 和 [逐曲 CSV](../evaluation/results/chord-decoders.csv)。
 
-证据共享收益小，且边界与复杂和弦指标有升有降，保留现有默认引擎。80% Major/Minor WCSR 验收线仍未达到。复查时 ChordFormer 官方仓库仍指向 `77bec5136503c406e34f223f2c9b013f24c80862`，公开文件树和 Releases 没有 README 列出的五个检查点，也未找到覆盖即用权重的发布许可。[ChordFormer 官方仓库](https://github.com/mwaseemrandhawa/ChordFormer) · [MIREX 2026 结果](https://futuremirex.com/mirex/wiki/2026%3AAudio_Chord_Estimation_Results)
+证据共享收益小，且边界与复杂和弦指标有升有降，保留现有默认引擎。80% Major/Minor WCSR 验收线仍未达到。ChordFormer 官方仓库复查仍指向 `77bec5136503c406e34f223f2c9b013f24c80862`。五个同名检查点可在第三方分叉的文件树看到。官方仓库和该分叉均缺少明确的权重发布许可，目前无法确认该套权重的部署授权。[ChordFormer 官方仓库](https://github.com/mwaseemrandhawa/ChordFormer) · [第三方检查点目录](https://github.com/Trucabulles/ChordFormer-Artificial-Dataset-Benchmarking/tree/main/cache_data) · [MIREX 2026 结果](https://futuremirex.com/mirex/wiki/2026%3AAudio_Chord_Estimation_Results)
 
 ### 复现和弦实验
 
@@ -55,6 +55,18 @@ SMD v2 有 50 首 Disklavier 演出。把文件名中的作曲者和作品号拼
 | 放宽短音并提高帧阈值至 0.55 | 72.93% | 32.19% |
 | 钢琴配置 | 79.70% | 32.47% |
 
+37 首留出曲目共 11,761.26 秒、103,555 个参考音符。以曲目为单位计算宏平均。
+
+| 留出集解码配置 | Note Onset F1 | Note Onset + Offset F1 | 起音精确率 | 起音召回率 | 帧音高交并比 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 旧版 | 72.64% | 13.25% | 73.59% | 73.77% | 41.06% |
+| 通用配置，只修正时间轴 | 72.68% | 13.31% | 73.62% | 73.83% | 41.20% |
+| 钢琴配置 | 75.83% | 24.21% | 81.89% | 72.34% | 42.82% |
+
+钢琴配置减少 10,565 个误检，同时增加 1,190 个漏检。它保留了起音和起止指标的整体收益，音符结束时刻仍是主要误差。`models.midi_decoder` 随后端任务保存以便追溯所用配置。[开发集 JSON](../evaluation/results/midi-decoders-development.json) · [开发集逐曲 CSV](../evaluation/results/midi-decoders-development.csv) · [留出集 JSON](../evaluation/results/midi-decoders-held-out.json) · [留出集逐曲 CSV](../evaluation/results/midi-decoders-held-out.csv)
+
+在 150 段 GuitarSet 伴奏上做跨乐器诊断。只修正时间轴时，起音 F1 从 72.93% 到 73.14%，起止 F1 从 44.35% 到 44.73%。钢琴配置的起音 F1 为 75.81%，起止 F1 降到 40.60%。这个结果支持让钢琴配置只用于适合的输入。Basic Pitch 的公开训练来源包含 GuitarSet，此处用于发现解码设置的跨乐器副作用。[吉他数据汇总](../evaluation/results/midi-decoders-guitar.json) · [吉他逐曲 CSV](../evaluation/results/midi-decoders-guitar.csv) · [Basic Pitch 论文](https://arxiv.org/abs/2203.09893)
+
 ### 复现 MIDI 对照
 
 从发布者下载并准备 SMD v2 后复用前面的 PowerShell 环境变量。`sample_clock` 和 `strong_onsets` 分别对应后端 `general` 和 `piano`。评估复用同一批 ONNX 激活，因此各方案差异来自解码器。
@@ -64,4 +76,18 @@ SMD v2 有 50 首 Disklavier 演出。把文件名中的作曲者和作品号拼
 .\.venv\Scripts\python.exe evaluation/midi_decoder.py benchmark-local/smd-v2 --split development --profiles legacy sample_clock short_notes release_045 release_055 strong_onsets --output benchmark-local/midi-decoder-dev.json
 .\.venv\Scripts\python.exe evaluation/midi_decoder.py benchmark-local/smd-v2 --split held-out --profiles legacy sample_clock strong_onsets --output benchmark-local/midi-decoder-held-out.json
 .\.venv\Scripts\python.exe evaluation/midi_decoder.py benchmark-local --source guitarset --split held-out --profiles legacy sample_clock strong_onsets --output benchmark-local/midi-decoder-guitar.json
+```
+
+可加 `--jobs 5` 在开发机并行处理整曲。整数 MIDI 的音符匹配按音高拆分，以缩小匹配矩阵。GuitarSet 含有带微分音的原始标注，评分保留小数音高并使用 mir_eval 完整的 50 cents 容差匹配。帧音高交并比按最接近的 MIDI 整数音高计算。
+
+### 离线钢琴专用模型探针
+
+选择留出集中时长最短的三首、每位作曲者最多一首，比较当前 Basic Pitch 钢琴配置与 Kong 等人的起音、结束时间和踏板回归模型。按全部录音评分。PyTorch CPU 2 线程与 Basic Pitch ONNX CPU 1 线程的时间用于衡量各自的实际运行成本。该探针使用独立的可选依赖和官方校验权重。[论文](https://arxiv.org/abs/2010.01815) · [MIT 推理代码](https://github.com/qiuqiangkong/piano_transcription_inference) · [CC BY 4.0 权重](https://doi.org/10.5281/zenodo.4034264)
+
+在独立评估环境中安装 `torch==2.10.0` CPU 构建、`piano-transcription-inference==0.0.6`、`torchlibrosa==0.1.0` 和项目开发依赖。评估使用 Matplotlib 3.10.8 兼容上游导入。下载官方权重后使用以下命令，脚本会检查发布者公布的 MD5。
+
+```powershell
+$weights = 'benchmark-local/kong-note-pedal.pth'
+curl.exe -fSL --max-time 600 'https://zenodo.org/api/records/4034264/files/CRNN_note_F1=0.9677_pedal_F1=0.9186.pth/content' -o $weights
+.\.venv\Scripts\python.exe evaluation/piano_specialist.py benchmark-local/smd-v2 $weights --output benchmark-local/piano-specialist.json
 ```

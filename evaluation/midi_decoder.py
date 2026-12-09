@@ -1,6 +1,7 @@
 """Evaluate Basic Pitch timing and thresholds on a fixed, work-grouped SMD split."""
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import csv
 from hashlib import sha256
 import json
@@ -50,31 +51,45 @@ def smd_tracks(root, split):
     if len(files) != 50:
         raise ValueError(f"Expected complete SMD v2, found {len(files)} recordings")
     for wav in files:
-        if subset(wav) != split:
-            continue
-        info = sf.info(wav)
-        if info.samplerate != RATE or info.channels != 1 or info.frames <= 0:
-            raise ValueError(f"Unexpected WAV format: {wav.name}")
-        duration = info.frames / RATE
-        yield wav.stem, wav, duration, midi_events(root / "midi" / (wav.stem + ".mid"), duration)
+        if subset(wav) == split:
+            yield wav, root / "midi" / (wav.stem + ".mid")
 
 
 def guitarset_tracks(root, split):
     files = sorted(root.glob("*_comp_mic.wav"))
     if len(files) != 180:
         raise ValueError(f"Expected all 180 GuitarSet comping tracks, found {len(files)}")
-    with TemporaryDirectory() as directory:
-        wav = Path(directory) / "decoded.wav"
-        for path in files:
-            if path.name.startswith("00_") != (split == "development"):
-                continue
-            duration = decode(path, wav, 1800)
-            annotation = root / (path.stem.removesuffix("_mic") + ".jams")
-            data = json.loads(annotation.read_text(encoding="utf-8"))["annotations"]
-            truth = [(note["time"], min(duration, note["time"] + note["duration"]), int(note["value"]))
-                     for string in data if string["namespace"] == "note_midi" for note in string["data"]
-                     if note["duration"] > 0 and 0 <= note["time"] < duration]
-            yield path.stem, wav, duration, sorted(truth)
+    for path in files:
+        if path.name.startswith("00_") == (split == "development"):
+            yield path, root / (path.stem.removesuffix("_mic") + ".jams")
+
+
+def guitar_events(annotation):
+    data = json.loads(annotation.read_text(encoding="utf-8"))["annotations"]
+    return sorted((note["time"], note["time"] + note["duration"], note["value"])
+                  for string in data if string["namespace"] == "note_midi" for note in string["data"]
+                  if note["duration"] > 0 and note["time"] >= 0)
+
+
+def score_track(task):
+    (audio, annotation), profiles = task
+    name = audio.stem
+    if annotation.suffix == ".jams":
+        with TemporaryDirectory() as directory:
+            wav = Path(directory) / "decoded.wav"
+            duration = decode(audio, wav, 1800)
+            truth = guitar_events(annotation)
+            predictions = analyze(wav, duration, profiles)
+    else:
+        info = sf.info(audio)
+        if info.samplerate != RATE or info.channels != 1 or info.frames <= 0:
+            raise ValueError(f"Unexpected WAV format: {audio.name}")
+        duration = info.frames / RATE
+        truth = midi_events(annotation, duration)
+        predictions = analyze(audio, duration, profiles)
+    return name, {profile: {"file": name, "profile": profile, "duration": duration,
+                            **score(truth, prediction, duration)}
+                  for profile, prediction in predictions.items()}
 
 
 def main():
@@ -83,8 +98,11 @@ def main():
     parser.add_argument("--source", choices=("smd", "guitarset"), default="smd")
     parser.add_argument("--split", choices=("development", "held-out"), required=True)
     parser.add_argument("--profiles", nargs="+", choices=tuple(PROFILES), required=True)
+    parser.add_argument("--jobs", type=int, default=1, help="Parallel tracks on the evaluation machine")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     tracks = smd_tracks if args.source == "smd" else guitarset_tracks
     dataset, doi = ("Saarland Music Data: MIDI-Audio Piano Music v2", "10.5281/zenodo.13753319")
     if args.source == "guitarset":
@@ -92,16 +110,24 @@ def main():
     started = perf_counter()
     records = {profile: [] for profile in args.profiles}
     selected = []
-    for name, wav, duration, truth in tracks(args.dataset, args.split):
-        selected.append(name)
-        for profile, prediction in analyze(wav, duration, args.profiles).items():
-            records[profile].append({"file": name, "profile": profile, "duration": duration,
-                                     **score(truth, prediction, duration)})
-        print(name, flush=True)
+
+    def collect(scored):
+        for name, metrics in scored:
+            selected.append(name)
+            for profile, row in metrics.items():
+                records[profile].append(row)
+            print(name, flush=True)
+
+    tasks = ((track, args.profiles) for track in tracks(args.dataset, args.split))
+    if args.jobs > 1:
+        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+            collect(pool.map(score_track, tasks))
+    else:
+        collect(map(score_track, tasks))
     rates = ("onset_f1", "onset_offset_f1", "onset_precision", "onset_recall", "frame_pitch_accuracy")
     counts = ("reference_notes", "predicted_notes", "false_negatives", "false_positives")
     output = {
-        "dataset": dataset, "doi": doi, "split": args.split, "files": selected,
+        "dataset": dataset, "doi": doi, "split": args.split, "files": selected, "jobs": args.jobs,
         "analysis_seconds": perf_counter() - started, "model": MODEL_VERSION, "sha256": MODEL_SHA256,
         "mir_eval": mir_eval.__version__, "models": {
             profile: {"decoder_settings": PROFILES[profile], "duration": sum(row["duration"] for row in rows),
