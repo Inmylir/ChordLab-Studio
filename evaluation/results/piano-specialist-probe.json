@@ -1,0 +1,112 @@
+{
+  "dataset": "Saarland Music Data: MIDI-Audio Piano Music v2",
+  "doi": "10.5281/zenodo.13753319",
+  "selection": "Shortest three held-out recordings by distinct composers, ranked solely by duration",
+  "model": {
+    "basic_pitch": "basic-pitch-0.4.0-icassp2022-onnx:sample-clock-v1:piano",
+    "kong_weights_md5": "22b961b77c1878239fec963362097045",
+    "kong_weights_source": "https://zenodo.org/records/4034264",
+    "kong_package": "0.0.6",
+    "torch": "2.10.0+cpu"
+  },
+  "kong_load_seconds": 4.6966720999917015,
+  "combined_process_peak_working_set_bytes": 1131380736,
+  "macro": {
+    "basic_pitch": {
+      "onset_f1": 0.8144282497704154,
+      "onset_offset_f1": 0.3127786760036568,
+      "frame_pitch_accuracy": 0.4853084214683472
+    },
+    "kong": {
+      "onset_f1": 0.9827599442066631,
+      "onset_offset_f1": 0.4202452488128074,
+      "frame_pitch_accuracy": 0.5819310410222793
+    }
+  },
+  "tracks": [
+    {
+      "file": "Chopin_Op028-01_003_20100611-SMD",
+      "duration": 33.0,
+      "basic_pitch": {
+        "seconds": 4.3348062000004575,
+        "onset_f1": 0.7247278382581648,
+        "onset_offset_f1": 0.2115085536547434,
+        "onset_precision": 0.744408945686901,
+        "onset_recall": 0.706060606060606,
+        "frame_pitch_accuracy": 0.32925407925407923,
+        "reference_notes": 330,
+        "predicted_notes": 313,
+        "false_negatives": 97,
+        "false_positives": 80
+      },
+      "kong": {
+        "seconds": 131.97182590002194,
+        "onset_f1": 0.974436090225564,
+        "onset_offset_f1": 0.09323308270676692,
+        "onset_precision": 0.9671641791044776,
+        "onset_recall": 0.9818181818181818,
+        "frame_pitch_accuracy": 0.34265623347784707,
+        "reference_notes": 330,
+        "predicted_notes": 335,
+        "false_negatives": 6,
+        "false_positives": 11
+      }
+    },
+    {
+      "file": "Bach_BWV875-01_002_20090916-SMD",
+      "duration": 102.0,
+      "basic_pitch": {
+        "seconds": 11.238533800002187,
+        "onset_f1": 0.9575253924284395,
+        "onset_offset_f1": 0.5503231763619576,
+        "onset_precision": 0.974624060150376,
+        "onset_recall": 0.941016333938294,
+        "frame_pitch_accuracy": 0.6474761808230286,
+        "reference_notes": 1102,
+        "predicted_notes": 1064,
+        "false_negatives": 65,
+        "false_positives": 27
+      },
+      "kong": {
+        "seconds": 255.5624088999466,
+        "onset_f1": 0.9995460735360872,
+        "onset_offset_f1": 0.9750340444847934,
+        "onset_precision": 1.0,
+        "onset_recall": 0.9990925589836661,
+        "frame_pitch_accuracy": 0.8672025723472668,
+        "reference_notes": 1102,
+        "predicted_notes": 1101,
+        "false_negatives": 1,
+        "false_positives": 0
+      }
+    },
+    {
+      "file": "Beethoven_Op027No1-02_003_20090916-SMD",
+      "duration": 176.0,
+      "basic_pitch": {
+        "seconds": 18.868365000002086,
+        "onset_f1": 0.7610315186246418,
+        "onset_offset_f1": 0.17650429799426934,
+        "onset_precision": 0.7320837927232635,
+        "onset_recall": 0.7923627684964201,
+        "frame_pitch_accuracy": 0.4791950043279337,
+        "reference_notes": 838,
+        "predicted_notes": 907,
+        "false_negatives": 174,
+        "false_positives": 243
+      },
+      "kong": {
+        "seconds": 404.8983167000115,
+        "onset_f1": 0.9742976688583384,
+        "onset_offset_f1": 0.19246861924686193,
+        "onset_precision": 0.9760479041916168,
+        "onset_recall": 0.9725536992840096,
+        "frame_pitch_accuracy": 0.535934317241724,
+        "reference_notes": 838,
+        "predicted_notes": 835,
+        "false_negatives": 23,
+        "false_positives": 20
+      }
+    }
+  ]
+}

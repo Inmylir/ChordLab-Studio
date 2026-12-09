@@ -78,11 +78,18 @@ SMD v2 有 50 首 Disklavier 演出。把文件名中的作曲者和作品号拼
 .\.venv\Scripts\python.exe evaluation/midi_decoder.py benchmark-local --source guitarset --split held-out --profiles legacy sample_clock strong_onsets --output benchmark-local/midi-decoder-guitar.json
 ```
 
-可加 `--jobs 5` 在开发机并行处理整曲。整数 MIDI 的音符匹配按音高拆分，以缩小匹配矩阵。GuitarSet 含有带微分音的原始标注，评分保留小数音高并使用 mir_eval 完整的 50 cents 容差匹配。帧音高交并比按最接近的 MIDI 整数音高计算。
+可加 `--jobs 5` 在开发机并行处理整曲。整数 MIDI 的音符匹配按音高拆分，以缩小匹配矩阵。37 首 SMD 留出录音的三组配置在串行原版评分和并行按音高评分中的各项指标一致，本轮两次运行分别用时 1,389.07 和 298.21 秒。GuitarSet 含有带微分音的原始标注，评分保留小数音高并使用 mir_eval 完整的 50 cents 容差匹配。帧音高交并比按最接近的 MIDI 整数音高计算。两套留出语料的旧版解码指标逐曲复现了历史记录。
 
 ### 离线钢琴专用模型探针
 
 选择留出集中时长最短的三首、每位作曲者最多一首，比较当前 Basic Pitch 钢琴配置与 Kong 等人的起音、结束时间和踏板回归模型。按全部录音评分。PyTorch CPU 2 线程与 Basic Pitch ONNX CPU 1 线程的时间用于衡量各自的实际运行成本。该探针使用独立的可选依赖和官方校验权重。[论文](https://arxiv.org/abs/2010.01815) · [MIT 推理代码](https://github.com/qiuqiangkong/piano_transcription_inference) · [CC BY 4.0 权重](https://doi.org/10.5281/zenodo.4034264)
+
+| 3 首完整钢琴录音，共 311 秒 | Note Onset F1 | Note Onset + Offset F1 | 总转录耗时 |
+| --- | ---: | ---: | ---: |
+| Basic Pitch 钢琴配置 | 81.44% | 31.28% | 34.44 秒 |
+| Kong 钢琴专用模型 | 98.28% | 42.02% | 792.43 秒 |
+
+Kong 权重加载耗时 4.70 秒，整个对照进程的峰值工作集约 1,079 MiB。该时延是在开发机上测得，样本量为 3，仅作钢琴专用模型可行性探针。Kong 保留为离线候选，服务端继续使用轻量的 ONNX 转录路径。[三首逐曲指标、耗时及峰值记录](../evaluation/results/piano-specialist-probe.json)
 
 在独立评估环境中安装 `torch==2.10.0` CPU 构建、`piano-transcription-inference==0.0.6`、`torchlibrosa==0.1.0` 和项目开发依赖。评估使用 Matplotlib 3.10.8 兼容上游导入。下载官方权重后使用以下命令，脚本会检查发布者公布的 MD5。
 
