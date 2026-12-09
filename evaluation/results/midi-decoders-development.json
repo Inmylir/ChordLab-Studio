@@ -1,0 +1,153 @@
+{
+  "dataset": "Saarland Music Data: MIDI-Audio Piano Music v2",
+  "doi": "10.5281/zenodo.13753319",
+  "split": "development",
+  "files": [
+    "Bach_BWV849-01_001_20090916-SMD",
+    "Bach_BWV849-02_001_20090916-SMD",
+    "Bach_BWV871-01_002_20090916-SMD",
+    "Bach_BWV871-02_002_20090916-SMD",
+    "Bach_BWV888-01_008_20110315-SMD",
+    "Bach_BWV888-02_008_20110315-SMD",
+    "Chopin_Op026No1_003_20100611-SMD",
+    "Chopin_Op026No2_005_20100611-SMD",
+    "Chopin_Op066_006_20100611-SMD",
+    "Liszt_AnnesDePelerinage-LectureDante_002_20090916-SMD",
+    "Liszt_VariationenBachmotivWeinenKlagenSorgenZagen_001_20090916-SMD",
+    "Rachmaninov_Op039No1_002_20090916-SMD",
+    "Ravel_ValsesNoblesEtSentimentales_003_20090916-SMD"
+  ],
+  "analysis_seconds": 367.53668880002806,
+  "model": "basic-pitch-0.4.0-icassp2022-onnx",
+  "sha256": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+  "mir_eval": "0.8.2",
+  "models": {
+    "legacy": {
+      "decoder_settings": null,
+      "duration": 5235.270068027211,
+      "macro": {
+        "onset_f1": 0.7589854198447046,
+        "onset_offset_f1": 0.21887381032270878,
+        "onset_precision": 0.7554380217797553,
+        "onset_recall": 0.7745671966812423,
+        "frame_pitch_accuracy": 0.4780043718672078
+      },
+      "totals": {
+        "reference_notes": 47651,
+        "predicted_notes": 43740,
+        "false_negatives": 16248,
+        "false_positives": 12337
+      }
+    },
+    "sample_clock": {
+      "decoder_settings": [
+        0.5,
+        0.3,
+        10,
+        11
+      ],
+      "duration": 5235.270068027211,
+      "macro": {
+        "onset_f1": 0.7593547284932853,
+        "onset_offset_f1": 0.2202944990365801,
+        "onset_precision": 0.7556787163831198,
+        "onset_recall": 0.7751263805516615,
+        "frame_pitch_accuracy": 0.4798353439033382
+      },
+      "totals": {
+        "reference_notes": 47651,
+        "predicted_notes": 43755,
+        "false_negatives": 16206,
+        "false_positives": 12310
+      }
+    },
+    "short_notes": {
+      "decoder_settings": [
+        0.5,
+        0.3,
+        5,
+        11
+      ],
+      "duration": 5235.270068027211,
+      "macro": {
+        "onset_f1": 0.772590815672494,
+        "onset_offset_f1": 0.2518200125177537,
+        "onset_precision": 0.7101290875046036,
+        "onset_recall": 0.8545701494418994,
+        "frame_pitch_accuracy": 0.48386497723465105
+      },
+      "totals": {
+        "reference_notes": 47651,
+        "predicted_notes": 52980,
+        "false_negatives": 11790,
+        "false_positives": 17119
+      }
+    },
+    "release_045": {
+      "decoder_settings": [
+        0.5,
+        0.45,
+        5,
+        7
+      ],
+      "duration": 5235.270068027211,
+      "macro": {
+        "onset_f1": 0.7714990456789464,
+        "onset_offset_f1": 0.3145570196494641,
+        "onset_precision": 0.7862536600112807,
+        "onset_recall": 0.7717489419873019,
+        "frame_pitch_accuracy": 0.49331479354809665
+      },
+      "totals": {
+        "reference_notes": 47651,
+        "predicted_notes": 40141,
+        "false_negatives": 17567,
+        "false_positives": 10057
+      }
+    },
+    "release_055": {
+      "decoder_settings": [
+        0.5,
+        0.55,
+        5,
+        7
+      ],
+      "duration": 5235.270068027211,
+      "macro": {
+        "onset_f1": 0.7292868577736636,
+        "onset_offset_f1": 0.3219147914299667,
+        "onset_precision": 0.8209980345920983,
+        "onset_recall": 0.6832247674307627,
+        "frame_pitch_accuracy": 0.4534003713314713
+      },
+      "totals": {
+        "reference_notes": 47651,
+        "predicted_notes": 31034,
+        "false_negatives": 23023,
+        "false_positives": 6406
+      }
+    },
+    "strong_onsets": {
+      "decoder_settings": [
+        0.6,
+        0.45,
+        5,
+        7
+      ],
+      "duration": 5235.270068027211,
+      "macro": {
+        "onset_f1": 0.7969897444059454,
+        "onset_offset_f1": 0.3246972938671886,
+        "onset_precision": 0.8480209245985156,
+        "onset_recall": 0.7681252921427013,
+        "frame_pitch_accuracy": 0.4938540874600235
+      },
+      "totals": {
+        "reference_notes": 47651,
+        "predicted_notes": 36445,
+        "false_negatives": 17997,
+        "false_positives": 6791
+      }
+    }
+  }
+}

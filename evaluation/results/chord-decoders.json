@@ -1,0 +1,959 @@
+{
+  "mir_eval": "0.8.2",
+  "models": {
+    "development": {
+      "baseline": {
+        "tracks": 30,
+        "duration": 914.0366893424035,
+        "metrics": {
+          "majmin": {
+            "value": 0.8684217765773316,
+            "numerator": 758.2230430848944,
+            "denominator": 873.1045944900667
+          },
+          "root": {
+            "value": 0.8664722105443413,
+            "numerator": 791.9873907331438,
+            "denominator": 914.0366893424035
+          },
+          "majmin_inv": {
+            "value": 0.8684217765773316,
+            "numerator": 758.2230430848944,
+            "denominator": 873.1045944900667
+          },
+          "sevenths": {
+            "value": 0.7162063078015865,
+            "numerator": 625.323017944332,
+            "denominator": 873.1045944900667
+          },
+          "sevenths_inv": {
+            "value": 0.7162063078015865,
+            "numerator": 625.323017944332,
+            "denominator": 873.1045944900667
+          },
+          "mirex": {
+            "value": 0.8644842881911023,
+            "numerator": 790.1703567667195,
+            "denominator": 914.0366893424035
+          },
+          "thirds": {
+            "value": 0.8504819910312803,
+            "numerator": 777.3717434275671,
+            "denominator": 914.0366893424035
+          },
+          "triads": {
+            "value": 0.8467801425527849,
+            "numerator": 773.988118099836,
+            "denominator": 914.0366893424035
+          },
+          "tetrads": {
+            "value": 0.6988407636227696,
+            "numerator": 638.7660979592735,
+            "denominator": 914.0366893424035
+          },
+          "full": {
+            "value": 0.6988407636227695,
+            "numerator": 638.7660979592735,
+            "denominator": 914.0366893424036
+          },
+          "complex": {
+            "value": 0.6838333299978283,
+            "numerator": 83.97219217998133,
+            "denominator": 122.79628455701042
+          },
+          "inversions": {
+            "value": null,
+            "numerator": 0.0,
+            "denominator": 0.0
+          },
+          "coverage": {
+            "value": 0.9988168880298698,
+            "numerator": 912.9552815941043,
+            "denominator": 914.0366893424035
+          },
+          "unrecognized_on_chord": {
+            "value": 0.0011831110429457014,
+            "numerator": 1.081406510204088,
+            "denominator": 914.0363591836738
+          },
+          "boundary_precision": {
+            "value": 0.48484848484848486,
+            "numerator": 192.0,
+            "denominator": 396.0
+          },
+          "boundary_recall": {
+            "value": 0.5485714285714286,
+            "numerator": 192.0,
+            "denominator": 350.0
+          }
+        }
+      },
+      "pool_035": {
+        "tracks": 30,
+        "duration": 914.0366893424035,
+        "metrics": {
+          "majmin": {
+            "value": 0.8695394922214011,
+            "numerator": 759.198925749065,
+            "denominator": 873.1045944900667
+          },
+          "root": {
+            "value": 0.8675398730086049,
+            "numerator": 792.9632733973144,
+            "denominator": 914.0366893424035
+          },
+          "majmin_inv": {
+            "value": 0.8695394922214011,
+            "numerator": 759.198925749065,
+            "denominator": 873.1045944900667
+          },
+          "sevenths": {
+            "value": 0.716153856656422,
+            "numerator": 625.2772226085026,
+            "denominator": 873.1045944900667
+          },
+          "sevenths_inv": {
+            "value": 0.716153856656422,
+            "numerator": 625.2772226085026,
+            "denominator": 873.1045944900667
+          },
+          "mirex": {
+            "value": 0.8656627616333564,
+            "numerator": 791.2475247303553,
+            "denominator": 914.0366893424035
+          },
+          "thirds": {
+            "value": 0.8515496534955436,
+            "numerator": 778.3476260917375,
+            "denominator": 914.0366893424035
+          },
+          "triads": {
+            "value": 0.8478478050170483,
+            "numerator": 774.9640007640064,
+            "denominator": 914.0366893424035
+          },
+          "tetrads": {
+            "value": 0.6987906613277923,
+            "numerator": 638.720302623444,
+            "denominator": 914.0366893424035
+          },
+          "full": {
+            "value": 0.6987906613277922,
+            "numerator": 638.720302623444,
+            "denominator": 914.0366893424036
+          },
+          "complex": {
+            "value": 0.682756295362843,
+            "numerator": 83.83993632846592,
+            "denominator": 122.79628455701042
+          },
+          "inversions": {
+            "value": null,
+            "numerator": 0.0,
+            "denominator": 0.0
+          },
+          "coverage": {
+            "value": 0.9990201183839309,
+            "numerator": 913.1410415941042,
+            "denominator": 914.0366893424035
+          },
+          "unrecognized_on_chord": {
+            "value": 0.0009798806154757238,
+            "numerator": 0.895646510204088,
+            "denominator": 914.0363591836738
+          },
+          "boundary_precision": {
+            "value": 0.48860759493670886,
+            "numerator": 193.0,
+            "denominator": 395.0
+          },
+          "boundary_recall": {
+            "value": 0.5514285714285714,
+            "numerator": 193.0,
+            "denominator": 350.0
+          }
+        }
+      },
+      "pool_070": {
+        "tracks": 30,
+        "duration": 914.0366893424035,
+        "metrics": {
+          "majmin": {
+            "value": 0.8665041025730277,
+            "numerator": 756.5487131010025,
+            "denominator": 873.1045944900667
+          },
+          "root": {
+            "value": 0.8645387991129432,
+            "numerator": 790.2201817492519,
+            "denominator": 914.0366893424035
+          },
+          "majmin_inv": {
+            "value": 0.8665041025730277,
+            "numerator": 756.5487131010025,
+            "denominator": 873.1045944900667
+          },
+          "sevenths": {
+            "value": 0.71588235048646,
+            "numerator": 625.0401693240765,
+            "denominator": 873.1045944900667
+          },
+          "sevenths_inv": {
+            "value": 0.71588235048646,
+            "numerator": 625.0401693240765,
+            "denominator": 873.1045944900667
+          },
+          "mirex": {
+            "value": 0.8643891413710232,
+            "numerator": 790.0833890822928,
+            "denominator": 914.0366893424035
+          },
+          "thirds": {
+            "value": 0.8486501936828645,
+            "numerator": 775.697413443675,
+            "denominator": 914.0366893424035
+          },
+          "triads": {
+            "value": 0.8449483452043695,
+            "numerator": 772.3137881159441,
+            "denominator": 914.0366893424035
+          },
+          "tetrads": {
+            "value": 0.6985313136591592,
+            "numerator": 638.4832493390179,
+            "denominator": 914.0366893424035
+          },
+          "full": {
+            "value": 0.6985313136591591,
+            "numerator": 638.4832493390179,
+            "denominator": 914.0366893424036
+          },
+          "complex": {
+            "value": 0.6812575174128396,
+            "numerator": 83.65589196482954,
+            "denominator": 122.79628455701042
+          },
+          "inversions": {
+            "value": null,
+            "numerator": 0.0,
+            "denominator": 0.0
+          },
+          "coverage": {
+            "value": 0.9990201183839309,
+            "numerator": 913.1410415941042,
+            "denominator": 914.0366893424035
+          },
+          "unrecognized_on_chord": {
+            "value": 0.0009798806154757238,
+            "numerator": 0.895646510204088,
+            "denominator": 914.0363591836738
+          },
+          "boundary_precision": {
+            "value": 0.48,
+            "numerator": 192.0,
+            "denominator": 400.0
+          },
+          "boundary_recall": {
+            "value": 0.5485714285714286,
+            "numerator": 192.0,
+            "denominator": 350.0
+          }
+        }
+      },
+      "pool_100": {
+        "tracks": 30,
+        "duration": 914.0366893424035,
+        "metrics": {
+          "majmin": {
+            "value": 0.8655266408724833,
+            "numerator": 755.6952867993191,
+            "denominator": 873.1045944900667
+          },
+          "root": {
+            "value": 0.8632059953637631,
+            "numerator": 789.0019502228081,
+            "denominator": 914.0366893424035
+          },
+          "majmin_inv": {
+            "value": 0.8655266408724833,
+            "numerator": 755.6952867993191,
+            "denominator": 873.1045944900667
+          },
+          "sevenths": {
+            "value": 0.7170324632045165,
+            "numerator": 626.044338022393,
+            "denominator": 873.1045944900667
+          },
+          "sevenths_inv": {
+            "value": 0.7170324632045165,
+            "numerator": 626.044338022393,
+            "denominator": 873.1045944900667
+          },
+          "mirex": {
+            "value": 0.8633611831529348,
+            "numerator": 789.143797555849,
+            "denominator": 914.0366893424035
+          },
+          "thirds": {
+            "value": 0.8481303102558815,
+            "numerator": 775.2222209172314,
+            "denominator": 914.0366893424035
+          },
+          "triads": {
+            "value": 0.8450381517455219,
+            "numerator": 772.3958745895004,
+            "denominator": 914.0366893424035
+          },
+          "tetrads": {
+            "value": 0.7006534182706838,
+            "numerator": 640.4229308125741,
+            "denominator": 914.0366893424035
+          },
+          "full": {
+            "value": 0.7006534182706837,
+            "numerator": 640.4229308125741,
+            "denominator": 914.0366893424036
+          },
+          "complex": {
+            "value": 0.6868216285149182,
+            "numerator": 84.3391441350272,
+            "denominator": 122.79628455701042
+          },
+          "inversions": {
+            "value": null,
+            "numerator": 0.0,
+            "denominator": 0.0
+          },
+          "coverage": {
+            "value": 0.9990201183839309,
+            "numerator": 913.1410415941042,
+            "denominator": 914.0366893424035
+          },
+          "unrecognized_on_chord": {
+            "value": 0.0009798806154757238,
+            "numerator": 0.895646510204088,
+            "denominator": 914.0363591836738
+          },
+          "boundary_precision": {
+            "value": 0.47512437810945274,
+            "numerator": 191.0,
+            "denominator": 402.0
+          },
+          "boundary_recall": {
+            "value": 0.5457142857142857,
+            "numerator": 191.0,
+            "denominator": 350.0
+          }
+        }
+      },
+      "pitch_vote": {
+        "tracks": 30,
+        "duration": 914.0366893424035,
+        "metrics": {
+          "majmin": {
+            "value": 0.8673519629740138,
+            "numerator": 757.2889839125897,
+            "denominator": 873.1045944900667
+          },
+          "root": {
+            "value": 0.867103040099149,
+            "numerator": 792.5639920909595,
+            "denominator": 914.0366893424035
+          },
+          "majmin_inv": {
+            "value": 0.8673519629740138,
+            "numerator": 757.2889839125897,
+            "denominator": 873.1045944900667
+          },
+          "sevenths": {
+            "value": 0.7215966551852819,
+            "numerator": 630.0293550109341,
+            "denominator": 873.1045944900667
+          },
+          "sevenths_inv": {
+            "value": 0.7215966551852819,
+            "numerator": 630.0293550109341,
+            "denominator": 873.1045944900667
+          },
+          "mirex": {
+            "value": 0.862876015188264,
+            "numerator": 788.7003362356463,
+            "denominator": 914.0366893424035
+          },
+          "thirds": {
+            "value": 0.8488772899735583,
+            "numerator": 775.9049877853827,
+            "denominator": 914.0366893424035
+          },
+          "triads": {
+            "value": 0.8451754414950631,
+            "numerator": 772.5213624576517,
+            "denominator": 914.0366893424035
+          },
+          "tetrads": {
+            "value": 0.7034069267159875,
+            "numerator": 642.9397385559959,
+            "denominator": 914.0366893424035
+          },
+          "full": {
+            "value": 0.7034069267159874,
+            "numerator": 642.9397385559959,
+            "denominator": 914.0366893424036
+          },
+          "complex": {
+            "value": 0.6745702233746191,
+            "numerator": 82.83471710319581,
+            "denominator": 122.79628455701042
+          },
+          "inversions": {
+            "value": null,
+            "numerator": 0.0,
+            "denominator": 0.0
+          },
+          "coverage": {
+            "value": 0.9980039677076729,
+            "numerator": 912.2122425941043,
+            "denominator": 914.0366893424035
+          },
+          "unrecognized_on_chord": {
+            "value": 0.001996031658777233,
+            "numerator": 1.824445510204091,
+            "denominator": 914.0363591836738
+          },
+          "boundary_precision": {
+            "value": 0.5038363171355499,
+            "numerator": 197.0,
+            "denominator": 391.0
+          },
+          "boundary_recall": {
+            "value": 0.5628571428571428,
+            "numerator": 197.0,
+            "denominator": 350.0
+          }
+        }
+      }
+    },
+    "held-out": {
+      "baseline": {
+        "tracks": 150,
+        "duration": 4570.18344671202,
+        "metrics": {
+          "majmin": {
+            "value": 0.7737433641707159,
+            "numerator": 3377.7944310682665,
+            "denominator": 4365.522972450336
+          },
+          "root": {
+            "value": 0.8194788260915821,
+            "numerator": 3745.1685659347463,
+            "denominator": 4570.18344671202
+          },
+          "majmin_inv": {
+            "value": 0.7736157095910661,
+            "numerator": 3377.237152068267,
+            "denominator": 4365.522972450336
+          },
+          "sevenths": {
+            "value": 0.6471044707253035,
+            "numerator": 2824.9494325266287,
+            "denominator": 4365.522972450336
+          },
+          "sevenths_inv": {
+            "value": 0.6471044707253035,
+            "numerator": 2824.9494325266287,
+            "denominator": 4365.522972450336
+          },
+          "mirex": {
+            "value": 0.7657930377102665,
+            "numerator": 3499.8146645507736,
+            "denominator": 4570.18344671202
+          },
+          "thirds": {
+            "value": 0.7582977855020288,
+            "numerator": 3465.5599869797534,
+            "denominator": 4570.18344671202
+          },
+          "triads": {
+            "value": 0.7451803517221621,
+            "numerator": 3405.610908255666,
+            "denominator": 4570.18344671202
+          },
+          "tetrads": {
+            "value": 0.6238961154069076,
+            "numerator": 2851.319699100581,
+            "denominator": 4570.18344671202
+          },
+          "full": {
+            "value": 0.6238961154069075,
+            "numerator": 2851.3196991005807,
+            "denominator": 4570.18344671202
+          },
+          "complex": {
+            "value": 0.3445033237358471,
+            "numerator": 211.51864086151483,
+            "denominator": 613.9814227850521
+          },
+          "inversions": {
+            "value": null,
+            "numerator": 0.0,
+            "denominator": 0.0
+          },
+          "coverage": {
+            "value": 0.9726204675757666,
+            "numerator": 4445.053960848073,
+            "denominator": 4570.18344671202
+          },
+          "unrecognized_on_chord": {
+            "value": 0.02737950986168076,
+            "numerator": 125.12933755102083,
+            "denominator": 4570.181795918367
+          },
+          "boundary_precision": {
+            "value": 0.5284313725490196,
+            "numerator": 1078.0,
+            "denominator": 2040.0
+          },
+          "boundary_recall": {
+            "value": 0.616,
+            "numerator": 1078.0,
+            "denominator": 1750.0
+          }
+        }
+      },
+      "pool_035": {
+        "tracks": 150,
+        "duration": 4570.18344671202,
+        "metrics": {
+          "majmin": {
+            "value": 0.7739267407047936,
+            "numerator": 3378.594965540391,
+            "denominator": 4365.522972450336
+          },
+          "root": {
+            "value": 0.8200658697979132,
+            "numerator": 3747.8514633639174,
+            "denominator": 4570.18344671202
+          },
+          "majmin_inv": {
+            "value": 0.7737990861251438,
+            "numerator": 3378.0376865403914,
+            "denominator": 4365.522972450336
+          },
+          "sevenths": {
+            "value": 0.647279676860728,
+            "numerator": 2825.714298935738,
+            "denominator": 4365.522972450336
+          },
+          "sevenths_inv": {
+            "value": 0.647279676860728,
+            "numerator": 2825.714298935738,
+            "denominator": 4365.522972450336
+          },
+          "mirex": {
+            "value": 0.7660899931700772,
+            "numerator": 3501.171805477611,
+            "denominator": 4570.18344671202
+          },
+          "thirds": {
+            "value": 0.7588441835751666,
+            "numerator": 3468.0571264089235,
+            "denominator": 4570.18344671202
+          },
+          "triads": {
+            "value": 0.7456690843703636,
+            "numerator": 3407.8445061143443,
+            "denominator": 4570.18344671202
+          },
+          "tetrads": {
+            "value": 0.6243886434280157,
+            "numerator": 2853.570642509691,
+            "denominator": 4570.18344671202
+          },
+          "full": {
+            "value": 0.6243886434280157,
+            "numerator": 2853.570642509691,
+            "denominator": 4570.18344671202
+          },
+          "complex": {
+            "value": 0.3452248023490814,
+            "numerator": 211.96161532697744,
+            "denominator": 613.9814227850521
+          },
+          "inversions": {
+            "value": null,
+            "numerator": 0.0,
+            "denominator": 0.0
+          },
+          "coverage": {
+            "value": 0.9730258558320619,
+            "numerator": 4446.906659546486,
+            "denominator": 4570.18344671202
+          },
+          "unrecognized_on_chord": {
+            "value": 0.026974124237490783,
+            "numerator": 123.27665155102079,
+            "denominator": 4570.181795918367
+          },
+          "boundary_precision": {
+            "value": 0.5277368679430535,
+            "numerator": 1075.0,
+            "denominator": 2037.0
+          },
+          "boundary_recall": {
+            "value": 0.6142857142857143,
+            "numerator": 1075.0,
+            "denominator": 1750.0
+          }
+        }
+      }
+    },
+    "winterreise": {
+      "baseline": {
+        "tracks": 48,
+        "duration": 8123.506938775511,
+        "metrics": {
+          "majmin": {
+            "value": 0.7423458263733625,
+            "numerator": 5485.881420204081,
+            "denominator": 7389.926938775512
+          },
+          "root": {
+            "value": 0.7514233119032935,
+            "numerator": 6104.192488204079,
+            "denominator": 8123.506938775511
+          },
+          "majmin_inv": {
+            "value": 0.5924029196057886,
+            "numerator": 4377.814294204081,
+            "denominator": 7389.926938775512
+          },
+          "sevenths": {
+            "value": 0.6740306977753009,
+            "numerator": 4975.968900204081,
+            "denominator": 7382.406938775512
+          },
+          "sevenths_inv": {
+            "value": 0.5404072176310838,
+            "numerator": 3989.505993204081,
+            "denominator": 7382.406938775512
+          },
+          "mirex": {
+            "value": 0.7427782744545864,
+            "numerator": 6031.854976204083,
+            "denominator": 8120.666938775511
+          },
+          "thirds": {
+            "value": 0.7075558316776026,
+            "numerator": 5747.834708204083,
+            "denominator": 8123.506938775511
+          },
+          "triads": {
+            "value": 0.6827539588511888,
+            "numerator": 5546.3565222040825,
+            "denominator": 8123.506938775511
+          },
+          "tetrads": {
+            "value": 0.6177316795596272,
+            "numerator": 5018.147585204082,
+            "denominator": 8123.506938775511
+          },
+          "full": {
+            "value": 0.4811900778401124,
+            "numerator": 3908.9509362040817,
+            "denominator": 8123.506938775511
+          },
+          "complex": {
+            "value": 0.19850331734436433,
+            "numerator": 811.9420890000005,
+            "denominator": 4090.320000000001
+          },
+          "inversions": {
+            "value": 0.0003505341034629779,
+            "numerator": 0.8059410000000096,
+            "denominator": 2299.1800000000003
+          },
+          "coverage": {
+            "value": 0.9327265732347824,
+            "numerator": 7577.01078965306,
+            "denominator": 8123.506938775511
+          },
+          "unrecognized_on_chord": {
+            "value": 0.04993106341730106,
+            "numerator": 397.9743793061226,
+            "denominator": 7970.476734693876
+          },
+          "boundary_precision": {
+            "value": 0.5468039262628681,
+            "numerator": 2284.0,
+            "denominator": 4177.0
+          },
+          "boundary_recall": {
+            "value": 0.522654462242563,
+            "numerator": 2284.0,
+            "denominator": 4370.0
+          }
+        }
+      },
+      "pool_035": {
+        "tracks": 48,
+        "duration": 8123.506938775511,
+        "metrics": {
+          "majmin": {
+            "value": 0.7434384632920897,
+            "numerator": 5493.955927204083,
+            "denominator": 7389.926938775512
+          },
+          "root": {
+            "value": 0.7525058948402297,
+            "numerator": 6112.986858204081,
+            "denominator": 8123.506938775511
+          },
+          "majmin_inv": {
+            "value": 0.593234258406686,
+            "numerator": 4383.957827204082,
+            "denominator": 7389.926938775512
+          },
+          "sevenths": {
+            "value": 0.6741499736439036,
+            "numerator": 4976.8494432040825,
+            "denominator": 7382.406938775512
+          },
+          "sevenths_inv": {
+            "value": 0.540683310512024,
+            "numerator": 3991.544223204081,
+            "denominator": 7382.406938775512
+          },
+          "mirex": {
+            "value": 0.7443077212467819,
+            "numerator": 6044.275104204081,
+            "denominator": 8120.666938775511
+          },
+          "thirds": {
+            "value": 0.7087479649610462,
+            "numerator": 5757.519011204082,
+            "denominator": 8123.506938775511
+          },
+          "triads": {
+            "value": 0.683953729353443,
+            "numerator": 5556.102866204083,
+            "denominator": 8123.506938775511
+          },
+          "tetrads": {
+            "value": 0.6178286405157681,
+            "numerator": 5018.935248204083,
+            "denominator": 8123.506938775511
+          },
+          "full": {
+            "value": 0.4812668123101755,
+            "numerator": 3909.574289204082,
+            "denominator": 8123.506938775511
+          },
+          "complex": {
+            "value": 0.1989822197285298,
+            "numerator": 813.9009530000003,
+            "denominator": 4090.320000000001
+          },
+          "inversions": {
+            "value": 0.0003505341034629779,
+            "numerator": 0.8059410000000096,
+            "denominator": 2299.1800000000003
+          },
+          "coverage": {
+            "value": 0.934601661680549,
+            "numerator": 7592.243083653063,
+            "denominator": 8123.506938775511
+          },
+          "unrecognized_on_chord": {
+            "value": 0.048031626971536005,
+            "numerator": 382.8349653061226,
+            "denominator": 7970.476734693877
+          },
+          "boundary_precision": {
+            "value": 0.5488183337312008,
+            "numerator": 2299.0,
+            "denominator": 4189.0
+          },
+          "boundary_recall": {
+            "value": 0.5260869565217391,
+            "numerator": 2299.0,
+            "denominator": 4370.0
+          }
+        }
+      }
+    },
+    "mirex": {
+      "baseline": {
+        "tracks": 2,
+        "duration": 610.314739229025,
+        "metrics": {
+          "majmin": {
+            "value": 0.711854017169281,
+            "numerator": 421.27858100000026,
+            "denominator": 591.804739229025
+          },
+          "root": {
+            "value": 0.7252424094478598,
+            "numerator": 442.6261320000003,
+            "denominator": 610.314739229025
+          },
+          "majmin_inv": {
+            "value": 0.6914814209381208,
+            "numerator": 409.22198200000025,
+            "denominator": 591.804739229025
+          },
+          "sevenths": {
+            "value": 0.43150640856140055,
+            "numerator": 250.00822800000014,
+            "denominator": 579.384739229025
+          },
+          "sevenths_inv": {
+            "value": 0.4156666334023032,
+            "numerator": 240.83090400000015,
+            "denominator": 579.384739229025
+          },
+          "mirex": {
+            "value": 0.882693637188797,
+            "numerator": 538.7209370000003,
+            "denominator": 610.314739229025
+          },
+          "thirds": {
+            "value": 0.7195967584770956,
+            "numerator": 439.1805080000003,
+            "denominator": 610.314739229025
+          },
+          "triads": {
+            "value": 0.6902644716268478,
+            "numerator": 421.2785810000003,
+            "denominator": 610.314739229025
+          },
+          "tetrads": {
+            "value": 0.41192094642443167,
+            "numerator": 251.4014250000002,
+            "denominator": 610.314739229025
+          },
+          "full": {
+            "value": 0.3926062400241058,
+            "numerator": 239.61337500000013,
+            "denominator": 610.314739229025
+          },
+          "complex": {
+            "value": 0.05370070837471039,
+            "numerator": 20.27873000000001,
+            "denominator": 377.625
+          },
+          "inversions": {
+            "value": 0.0,
+            "numerator": 0.0,
+            "denominator": 15.510000000000002
+          },
+          "coverage": {
+            "value": 0.9978670526117893,
+            "numerator": 609.01297,
+            "denominator": 610.314739229025
+          },
+          "unrecognized_on_chord": {
+            "value": 0.0009664767612821155,
+            "numerator": 0.5887532290249453,
+            "denominator": 609.1747392290249
+          },
+          "boundary_precision": {
+            "value": 0.2772020725388601,
+            "numerator": 107.0,
+            "denominator": 386.0
+          },
+          "boundary_recall": {
+            "value": 0.8359375,
+            "numerator": 107.0,
+            "denominator": 128.0
+          }
+        }
+      },
+      "pool_035": {
+        "tracks": 2,
+        "duration": 610.314739229025,
+        "metrics": {
+          "majmin": {
+            "value": 0.7117833671774365,
+            "numerator": 421.2367700000002,
+            "denominator": 591.804739229025
+          },
+          "root": {
+            "value": 0.7251739021723304,
+            "numerator": 442.5843210000003,
+            "denominator": 610.314739229025
+          },
+          "majmin_inv": {
+            "value": 0.6926663185124686,
+            "numerator": 409.92321000000027,
+            "denominator": 591.804739229025
+          },
+          "sevenths": {
+            "value": 0.4288693197729848,
+            "numerator": 248.48033900000013,
+            "denominator": 579.384739229025
+          },
+          "sevenths_inv": {
+            "value": 0.41302954461388747,
+            "numerator": 239.30301500000013,
+            "denominator": 579.384739229025
+          },
+          "mirex": {
+            "value": 0.8801901895382781,
+            "numerator": 537.1930460000003,
+            "denominator": 610.314739229025
+          },
+          "thirds": {
+            "value": 0.7195282512015662,
+            "numerator": 439.13869700000026,
+            "denominator": 610.314739229025
+          },
+          "triads": {
+            "value": 0.6901959643513182,
+            "numerator": 421.2367700000002,
+            "denominator": 610.314739229025
+          },
+          "tetrads": {
+            "value": 0.40941750205091026,
+            "numerator": 249.87353600000012,
+            "denominator": 610.314739229025
+          },
+          "full": {
+            "value": 0.3901027956505844,
+            "numerator": 238.08548600000006,
+            "denominator": 610.314739229025
+          },
+          "complex": {
+            "value": 0.05222496391923208,
+            "numerator": 19.721452000000014,
+            "denominator": 377.625
+          },
+          "inversions": {
+            "value": 0.0,
+            "numerator": 0.0,
+            "denominator": 15.510000000000002
+          },
+          "coverage": {
+            "value": 0.9984265950544827,
+            "numerator": 609.354467,
+            "denominator": 610.314739229025
+          },
+          "unrecognized_on_chord": {
+            "value": 0.0009664767612821155,
+            "numerator": 0.5887532290249453,
+            "denominator": 609.1747392290249
+          },
+          "boundary_precision": {
+            "value": 0.2739018087855297,
+            "numerator": 106.0,
+            "denominator": 387.0
+          },
+          "boundary_recall": {
+            "value": 0.828125,
+            "numerator": 106.0,
+            "denominator": 128.0
+          }
+        }
+      }
+    }
+  }
+}

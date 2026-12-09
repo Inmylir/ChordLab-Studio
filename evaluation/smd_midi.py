@@ -14,7 +14,17 @@ import numpy as np
 import soundfile as sf
 
 from app.audio import RATE
-from app.transcription import MODEL_SHA256, MODEL_VERSION, transcribe
+from app.transcription import (
+    DECODER_PROFILES, DECODER_VERSION, MODEL_SHA256, MODEL_VERSION, OVERLAP_FRAMES, activation_blocks, scoped_notes, transcribe,
+)
+
+
+def legacy_decode(windows, samples):
+    from basic_pitch.inference import unwrap_output
+    from basic_pitch.note_creation import model_output_to_notes
+
+    unwrapped = {key: unwrap_output(items, samples, OVERLAP_FRAMES) for key, items in windows.items()}
+    return model_output_to_notes(unwrapped, onset_thresh=.5, frame_thresh=.3, min_note_len=10)[1]
 
 
 def midi_events(path, duration):
@@ -76,6 +86,7 @@ def score(reference, prediction, duration):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", type=Path)
+    parser.add_argument("--profile", choices=("legacy", *DECODER_PROFILES), default="general")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     audio = sorted((args.dataset / "wav_22050_mono").glob("*.wav"))
@@ -90,7 +101,12 @@ def main():
             raise ValueError(f"Unexpected WAV format: {wav.name}")
         duration = info.frames / RATE
         reference = midi_events(midi, duration)
-        outputs = transcribe(wav, duration)
+        if args.profile == "legacy":
+            outputs = []
+            for start, stop, offset, samples, windows in activation_blocks(wav, lambda: None):
+                outputs.extend(scoped_notes(legacy_decode(windows, samples), start, stop, offset, duration, "transcription"))
+        else:
+            outputs = transcribe(wav, duration, profile=args.profile)
         predicted = [(event["start"], event["end"], event["pitch"]) for event in outputs]
         row = {"file":wav.stem, "duration":duration, **score(reference, predicted, duration)}
         records.append(row)
@@ -100,6 +116,7 @@ def main():
     result = {"dataset":"Saarland Music Data: MIDI-Audio Piano Music v2", "doi":"10.5281/zenodo.13753319",
               "files":len(records), "duration":sum(r["duration"] for r in records),
               "model":MODEL_VERSION, "sha256":MODEL_SHA256, "mir_eval":mir_eval.__version__,
+              "decoder": "legacy" if args.profile == "legacy" else f"{DECODER_VERSION}:{args.profile}",
               "analysis_seconds":time.perf_counter()-started,
               "macro":{m:fmean(r[m] for r in records) for m in rates},
               "totals":{m:sum(r[m] for r in records) for m in counts}}

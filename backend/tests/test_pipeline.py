@@ -135,6 +135,7 @@ def test_analysis_real_dsp_and_access(client, samples):
     summary = client.get(endpoint).json()
     assert summary["state"] == "complete", summary
     assert summary["midi_state"] == "completed", summary
+    assert summary["models"]["midi_decoder"] == "sample-clock-v1:general"
     assert summary["duration"] == 16
     assert summary["rhythm"]["bpm"]
     assert len(summary["keys"]) == 1 and "confidence" in summary["key"]
@@ -186,6 +187,7 @@ def test_analysis_real_dsp_and_access(client, samples):
         response = other.post(API+"/auth/register",json={"username":"other","password":secrets.token_urlsafe(24),"invite":invite})
         assert response.status_code == 201, response.text
         assert other.get(endpoint+"/audio").status_code == 404
+        assert other.post(endpoint+"/transcribe", json={"profile":"piano"}).status_code == 404
         assert other.get(export_url).status_code == 404
         assert other.get(API+"/uploads/"+uploaded["id"]).status_code == 404
         assert other.get(API+"/history").json()["items"] == []
@@ -193,6 +195,29 @@ def test_analysis_real_dsp_and_access(client, samples):
     assert client.get(API+"/history").json()["items"]
     assert client.delete(endpoint).status_code == 204
     assert client.get(endpoint).status_code == 404
+
+
+def test_piano_transcription_profile(client, samples):
+    staged = upload(client, samples / "test.wav")
+    job = client.post(API + "/analysis", json={"upload_id": staged["id"], "mode": "quick"}).json()
+    task, token = claim()
+    assert task == job["id"]
+    process_job(task, token)
+
+    path = f"{API}/analysis/{task}/transcribe"
+    assert client.post(path, json={"profile": "unknown"}).status_code == 422
+    response = client.post(path, json={"profile": "piano"})
+    assert response.status_code == 202, response.text
+    piano_job, token = claim()
+    assert piano_job == response.json()["id"] and piano_job != task
+    process_job(piano_job, token)
+
+    endpoint = f"{API}/analysis/{piano_job}"
+    summary = client.get(endpoint).json()
+    assert summary["models"]["midi_decoder"] == "sample-clock-v1:piano"
+    assert summary["midi_state"] == "completed"
+    midi_from_response(client, endpoint, {"midi": "transcription"})
+    assert client.post(path, json={"profile": "piano"}).json()["cached"] is True
 
 
 def test_csrf_and_stale_job(client, samples):

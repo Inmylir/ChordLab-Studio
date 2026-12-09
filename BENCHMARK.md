@@ -143,7 +143,7 @@ Basic Pitch 在这套真钢琴数据上更擅长定位起音。严格起止匹�
 ```bash
 python evaluation/fetch_smd.py /path/to/smd-v2
 PYTHONPATH=backend OPENBLAS_NUM_THREADS=1 CHORDLAB_MODEL_THREADS=1 \
-  python evaluation/smd_midi.py /path/to/smd-v2 --output evaluation/results/smd-midi.json
+  python evaluation/smd_midi.py /path/to/smd-v2 --profile legacy --output evaluation/results/smd-midi.json
 ```
 
 [逐曲 CSV](evaluation/results/smd-midi.csv) · [汇总与模型校验](evaluation/results/smd-midi.json)
@@ -160,3 +160,7 @@ REAPER 7.86 实际导入同一份 Type 1 文件，识别 1 个 MIDI 媒体项和
 在同一套完整 SWD 录音上运行已上线的高精度预设（BTC 时序、HPSS 和 Basic Pitch 低音覆盖）。Major/Minor WCSR 为 73.14%，根音为 74.15%，七和弦为 65.72%，复杂和弦完整标签为 18.02%，转位完整标签为 2.28%，覆盖率为 94.40%。高精度预设的转位表现有提升，整体 WCSR 仍低于标准融合的 74.23%。保留标准融合为默认引擎。
 
 在运行标准 SWD 评估的命令中加入 `--high-only` 并指定单独的输出路径，可复算[高精度逐曲指标](evaluation/results/swd-high-chords.json)。
+
+## 后端解码消融
+
+2026-12-09 在开发机上复测，沿用 ONNX 模型校验、单线程和 mir_eval 0.8.2。新增报告见 [后端准确率实验](docs/ACCURACY-DECODERS.md)。

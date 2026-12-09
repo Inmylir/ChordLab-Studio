@@ -17,7 +17,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .auth import COOKIE, PASSWORDS, USERNAME, admin, browser_user, current, db_session, digest, fail, login, rate, request_identity, verify_login
-from .contracts import Analyze, ChordRevision, Credentials, ExportRequest, NoteRevision, Options, Registration, SeparationRequest
+from .contracts import (Analyze, ChordRevision, Credentials, ExportRequest, NoteRevision, Options, Registration,
+                        SeparationRequest, TranscriptionRequest)
 from .db import (Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, GUEST_PASSWORD, GUEST_SECONDS, Invite, MAX_GUEST_JOBS, MediaImport, PublishedTrack,
                  Job, Login, MB, PARALLEL_PER_USER, PUBLIC_ORIGIN, ROOT, Result, Revision, Setting, Upload, User,
                  engine, initialize, limit_value, lock_owner, low_disk, uid)
@@ -32,6 +33,7 @@ from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 API = "/api/v1"
 VERSION = "0.2.4"
 ANALYSIS_REVISION = "0.1.4"
+MIDI_ANALYSIS_REVISION = "0.1.5"
 
 
 @asynccontextmanager
@@ -227,7 +229,8 @@ def job_options(body, transcribe=None):
 
 
 def fingerprint(options):
-    return sha256(json.dumps([ANALYSIS_REVISION, options], sort_keys=True).encode()).hexdigest()
+    revision = MIDI_ANALYSIS_REVISION if options.get("transcribe") else ANALYSIS_REVISION
+    return sha256(json.dumps([revision, options], sort_keys=True).encode()).hexdigest()
 
 
 @api.post("/analysis", status_code=202)
@@ -251,11 +254,16 @@ def retry(job_id: str, body: Options | None = None, user=Depends(current), db=De
 
 
 @api.post("/analysis/{job_id}/transcribe", status_code=202)
-def start_transcription(job_id: str, user=Depends(current), db=Depends(db_session)):
+def start_transcription(job_id: str, body: TranscriptionRequest | None = None, user=Depends(current), db=Depends(db_session)):
     lock_owner(db, user.id)
     job = owned_job(db, job_id, user)
     options = dict(job.options, transcribe=True)
     options.pop("stem_mode", None)
+    if body is not None:
+        if body.profile == "general":
+            options.pop("midi_profile", None)
+        else:
+            options["midi_profile"] = body.profile
     return enqueue(db, user, job.audio_id, job.filename, job.size, options, fingerprint(options))
 
 

@@ -67,7 +67,7 @@ def process_job(job_id, token):
     from .chords import VERSION, extract, recognize
     from .btc_onnx import BTC_VERSION, available, load_model, predict
     from .theory import annotate, keys, rhythm, structure
-    from .transcription import MODEL_VERSION, projection, refine_inversions, transcribe
+    from .transcription import DECODER_VERSION, MODEL_VERSION, projection, refine_inversions, transcribe
     from .separation import MODEL_ID as SEPARATION_MODEL, PITCHED_STEMS, run as run_separation
 
     def checkpoint(stage=None):
@@ -138,10 +138,11 @@ def process_job(job_id, token):
             del features
             gc.collect()
             notes, warnings, midi_state = [], model_warnings, "disabled"
+            midi_profile = options.get("midi_profile", "general")
             if options["transcribe"]:
                 checkpoint("transcribe")
                 try:
-                    notes = transcribe(mono, duration, checkpoint)
+                    notes = transcribe(mono, duration, checkpoint, profile=midi_profile)
                     midi_state = "completed"
                 except InterruptedError:
                     raise
@@ -179,6 +180,7 @@ def process_job(job_id, token):
                 "notes": notes, "melody": projection(original_notes, "melody"), "bass": projection(original_notes, "bass"),
                 "stems": list(stem_audio),
                 "models": {"chord": chord_model, "midi": MODEL_VERSION if options["transcribe"] else None,
+                           "midi_decoder": f"{DECODER_VERSION}:{midi_profile}" if options["transcribe"] else None,
                            "separation": SEPARATION_MODEL if stem_audio else None},
                 "confidence": {"chord": "BTC mean frame softmax or a bounded transform of the top-two chroma template score margin. Neither is calibrated.",
                                "key": "Correlation margin between the top two key profiles",

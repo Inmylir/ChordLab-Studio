@@ -24,6 +24,10 @@ class Analyze(Options):
     upload_id: str = Field(pattern=r"^[a-f0-9]{32}$")
 
 
+class TranscriptionRequest(BaseModel):
+    profile: Literal["general", "piano"]
+
+
 class SeparationRequest(BaseModel):
     source: Literal["all", "accompaniment", "vocals", "bass"] = "all"
 
