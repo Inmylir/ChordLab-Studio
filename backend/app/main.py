@@ -30,7 +30,7 @@ from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 ANALYSIS_REVISION = "0.1.4"
 
 

@@ -22,11 +22,12 @@ from app.worker import claim, process_job
 @pytest.fixture(scope="module")
 def client():
     secret = secrets.token_urlsafe(24)
+    username = "studio-" + secrets.token_hex(6)
     with TestClient(app, headers={"Origin": "http://testserver"}) as client:
         with Session(engine) as db:
-            db.add(User(username="studio-admin", password=PASSWORDS.hash(secret), is_admin=True))
+            db.add(User(username=username, password=PASSWORDS.hash(secret), is_admin=True))
             db.commit()
-        login = client.post(API + "/auth/login", json={"username":"studio-admin","password":secret})
+        login = client.post(API + "/auth/login", json={"username":username,"password":secret})
         assert login.status_code == 200
         yield client
 
@@ -50,6 +51,7 @@ def samples(tmp_path_factory):
                        ("ogg", ["-codec:a","libvorbis"]), ("aac", ["-codec:a","aac"]), ("m4a", ["-codec:a","aac"]),
                        ("aiff", ["-codec:a","pcm_s16be"])):
         run_ffmpeg(raw, dir_ / ("test." + name), args)
+    run_ffmpeg(raw, dir_ / "test.mp4", ["-c:a", "aac"])
     large = dir_ / "test-large.wav"
     soundfile.write(large, np.tile(np.array(tracks[:RATE*2], dtype="float32"), (55,2)).reshape(-1,2), RATE)
     assert large.stat().st_size > CHUNK
@@ -77,7 +79,7 @@ def upload(client, file):
     return response.json()
 
 
-@pytest.mark.parametrize("suffix", ["wav","mp3","flac","aac","m4a","ogg","aiff"])
+@pytest.mark.parametrize("suffix", ["wav","mp3","flac","aac","m4a","mp4","ogg","aiff"])
 def test_upload_formats(client, samples, suffix, tmp_path):
     current = upload(client, samples / ("test." + suffix))
     assert current["audio_id"]

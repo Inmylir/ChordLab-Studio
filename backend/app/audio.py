@@ -6,7 +6,7 @@ from pathlib import Path
 
 RATE = 22050
 BLOCK_SAMPLES = RATE * 30
-ALLOWED_SUBTYPES = {"wav", "mp3", "flac", "m4a", "aac", "ogg", "aiff", "aif"}
+ALLOWED_SUBTYPES = {"wav", "mp3", "flac", "m4a", "mp4", "aac", "ogg", "aiff", "aif"}
 PCM = {"wav", "aiff", "aif"}
 
 
@@ -25,12 +25,13 @@ def ffmpeg_path() -> str:
 def signature_ok(path: Path, suffix: str) -> bool:
     with path.open("rb") as stream:
         header = stream.read(32)
+    if suffix in {"m4a", "mp4"}:
+        return header[4:8] in (b"ftyp", b"moov", b"mdat", b"free", b"wide")
     return {
         "wav": header[:4] in (b"RIFF", b"RF64", b"RIFX") and header[8:12] == b"WAVE",
         "flac": header[:4] == b"fLaC",
         "mp3": header[:3] == b"ID3" or len(header) >= 2 and header[0] == 255 and header[1] & 224 == 224,
         "aac": len(header) >= 2 and header[0] == 255 and header[1] & 246 == 240 or header[:4] == b"ADIF",
-        "m4a": header[4:8] in (b"ftyp", b"moov", b"mdat", b"free", b"wide"),
         "ogg": header[:4] == b"OggS",
         "aiff": header[:4] == b"FORM" and header[8:12] in (b"AIFF", b"AIFC"),
         "aif": header[:4] == b"FORM" and header[8:12] in (b"AIFF", b"AIFC"),
@@ -39,7 +40,7 @@ def signature_ok(path: Path, suffix: str) -> bool:
 
 def run_ffmpeg(source: Path, target: Path, args: list[str], timeout: int = 180, demux: str | None = None) -> None:
     demuxers = {"wav": "wav", "aif": "aiff", "aiff": "aiff", "mp3": "mp3", "flac": "flac",
-                "m4a": "mov", "aac": "aac", "ogg": "ogg"}
+                "m4a": "mov", "mp4": "mov", "aac": "aac", "ogg": "ogg"}
     selected = ["-f", demuxers[demux]] if demux in demuxers else []
     command = [
         ffmpeg_path(), "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-y",

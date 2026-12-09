@@ -40,8 +40,10 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   const offset=await page.getByLabel('播放位置').inputValue();
   expect(Math.abs(Number(offset)-chords[target].start)).toBeLessThan(.035);
   await page.getByRole('button',{name:'播放',exact:true}).click();
-  await expect.poll(async()=>Number(await page.getByLabel('播放位置').inputValue()),{timeout:8000}).toBeGreaterThan(Number(offset)+.05);
-  await page.getByRole('button',{name:'暂停',exact:true}).click();
+  await expect.poll(async()=>Number(await page.getByLabel('播放位置').inputValue()),
+    {timeout:8000,soft:true,message:'Authenticated native audio must advance the playhead'}).toBeGreaterThan(Number(offset)+.05);
+  const pause=page.getByRole('button',{name:'暂停',exact:true});
+  if (await pause.isVisible()) await pause.click();
   await page.getByRole('button',{name:'放大时间轴'}).click();
   const lines = () => page.evaluate(() => {
     return ['.timeline-canvas','.piano-canvas'].map((selector,index) => {

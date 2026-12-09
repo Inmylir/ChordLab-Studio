@@ -84,6 +84,8 @@ export function VideoImportStatus({id, navigate, t}) {
   }, [id]);
   const active = !error && (!task || ['queued', 'fetching'].includes(task.state));
   const stage = task?.state;
+  const creatorPage = {bilibili:'https://member.bilibili.com/platform/home', youtube:'https://studio.youtube.com/'}[task?.provider];
+  const sourceRequiresAction = ['VIDEO_LOGIN_REQUIRED','VIDEO_PROVIDER_BLOCKED','VIDEO_PROVIDER_RATE_LIMIT'].includes(task?.error);
   async function cancel() {
     setCancelling(true);
     try {await api('/video-imports/' + id, 'DELETE'); navigate('home');}
@@ -98,6 +100,10 @@ export function VideoImportStatus({id, navigate, t}) {
         stage === 'cancelled' || stage === 'cancelling' ? t('抓取已取消', 'Import cancelled') :
         t('等待抓取', 'Waiting to fetch')}
     </p>
+    {sourceRequiresAction && <p className="subtle">{t('可上传你有权处理的音频或 MP4。自有视频可在平台创作后台查看可用的导出选项。',
+      'Upload audio or an MP4 you have permission to use. For your own videos, check the platform’s creator tools for export options.')}
+      {creatorPage && <> <a href={creatorPage} target="_blank" rel="noopener noreferrer">{t('打开官方创作后台','Open creator tools')}</a></>}
+    </p>}
     {active ? <button className="secondary" disabled={!task || cancelling} onClick={cancel}>{t('取消抓取', 'Cancel import')}</button> :
       <button className="secondary" onClick={() => navigate('home')}>{t('返回工作台', 'Back to studio')}</button>}
   </section>;

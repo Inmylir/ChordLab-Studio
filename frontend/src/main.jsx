@@ -50,7 +50,7 @@ const modes = [
   {id: 'high', Icon: Layers3, title: ['高精度', 'High detail'], desc: ['和声预处理与低音辅助', 'Harmonic processing and bass cues']},
 ];
 const kind = {
-  wav: 'WAV', mp3: 'MP3', flac: 'FLAC', m4a: 'M4A', aac: 'AAC', ogg: 'OGG', aif: 'AIFF', aiff: 'AIFF',
+  wav: 'WAV', mp3: 'MP3', flac: 'FLAC', m4a: 'M4A', mp4: 'MP4', aac: 'AAC', ogg: 'OGG', aif: 'AIFF', aiff: 'AIFF',
 };
 const modeName = (name, lang) => modes.find(m => m.id === name)?.title[lang] || name;
 const date = (value, lang) => new Intl.DateTimeFormat(lang ? 'en' : 'zh-CN', {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}).format(new Date(value * 1000));
@@ -298,15 +298,15 @@ function App() {
             <button className="secondary quiet-help" onClick={() => setMessage(t('上传音乐后可选择分析模式。打开分析结果后，使用空格播放或暂停，方向键跳转。','Choose an analysis mode after adding audio. In a project, press Space to play and the arrow keys to seek.'))}><CircleHelp size={16}/>{t('操作帮助','Help')}</button>
           </div>}
           {!historyPage && <div className="upload-grid">
-            <section className="panel upload-panel"><h2><CloudUpload size={19}/>{t('上传音频','Upload audio')}</h2>
+            <section className="panel upload-panel"><h2><CloudUpload size={19}/>{t('上传音频或 MP4','Upload audio or MP4')}</h2>
               <div className={'dropzone' + (drop ? ' dropping' : '')} onDragOver={e => {e.preventDefault(); setDrop(true);}}
                 onDragLeave={() => setDrop(false)} onDrop={e => {e.preventDefault(); setDrop(false); choose(e.dataTransfer.files[0]);}}>
                 <div className="drop-icon">{file ? <FileAudio size={30}/> : <CloudUpload size={30}/>}</div>
-                <h3>{file ? file.name : t('将音频拖放到这里','Drop your audio here')}</h3>
-                <p>{file ? size(file.size) : t('或从设备中选择音乐文件','or pick an audio file from your device')}</p>
-                <input ref={fileInput} type="file" hidden accept=".wav,.mp3,.flac,.m4a,.aac,.ogg,.aif,.aiff" onChange={e => {choose(e.target.files[0]); e.target.value = '';}}/>
+                <h3>{file ? file.name : t('将文件拖放到这里','Drop your file here')}</h3>
+                <p>{file ? size(file.size) : t('或从设备中选择音频或 MP4','or pick audio or an MP4 from your device')}</p>
+                <input ref={fileInput} type="file" hidden accept=".wav,.mp3,.flac,.m4a,.mp4,.aac,.ogg,.aif,.aiff" onChange={e => {choose(e.target.files[0]); e.target.value = '';}}/>
                 <div className="inline-wrap">
-                  {!file && <button className="primary" onClick={() => fileInput.current.click()}><Plus size={17}/>{t('选择音频文件','Choose audio file')}</button>}
+                  {!file && <button className="primary" onClick={() => fileInput.current.click()}><Plus size={17}/>{t('选择文件','Choose file')}</button>}
                   {file && !controller.current && <button className="primary" onClick={submit}><Activity size={17}/>{paused ? t('继续上传','Resume upload') : t('开始分析','Start analysis')}</button>}
                   {file && <button className="secondary" onClick={clearUpload}>{controller.current ? t('暂停上传','Pause upload') : t('移除文件','Remove file')}</button>}
                 </div>
