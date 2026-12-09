@@ -15,7 +15,7 @@ fi
 py="$build_dir/venv/bin/python"
 "$py" -m pip install -r backend/requirements.txt
 "$py" -m pip install torch==2.10.0+cpu --index-url https://download.pytorch.org/whl/cpu
-"$py" -m pip install pyyaml==6.0.3 onnx==1.20.1
+"$py" -m pip install pyyaml==6.0.3 onnx==1.22.0
 export CHORDLAB_BTC_SOURCE="$build_dir/btc" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 "$py" evaluation/export_btc.py model-configs
 printf '%s\n' 'BTC verified. The backend build installs the pinned Basic Pitch wheel; its ONNX checksum is verified before loading.'

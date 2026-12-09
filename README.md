@@ -25,7 +25,7 @@ npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run dev
 ```
 
-访问 [本地工作台](http://127.0.0.1:5173)。标准和高精度模式的 BTC ONNX 需要先生成权重。Linux 运行 `bash scripts/download-models.sh`；Windows 上在独立 3.11 环境安装 CPU Torch 2.10、PyYAML 6.0.3 和 ONNX 1.20.1，通过 `CHORDLAB_BTC_SOURCE` 指向上游固定提交的本地克隆，再运行 `evaluation/export_btc.py model-configs`。纯本地缺少 BTC 时可使用 Chroma 后备识别，结果包含缺权重状态。
+访问 [本地工作台](http://127.0.0.1:5173)。标准和高精度模式的 BTC ONNX 需要先生成权重。Linux 运行 `bash scripts/download-models.sh`；Windows 上在独立 3.11 环境安装 CPU Torch 2.10、PyYAML 6.0.3 和 ONNX 1.22.0，通过 `CHORDLAB_BTC_SOURCE` 指向上游固定提交的本地克隆，再运行 `evaluation/export_btc.py model-configs`。纯本地缺少 BTC 时可使用 Chroma 后备识别，结果包含缺权重状态。
 
 ## 评估与进度
 
@@ -46,4 +46,6 @@ python scripts/export_chordmini_onnx.py /path/to/ChordMini model-configs --int8
 
 ## 从视频链接分析
 
-工作台支持粘贴公开的 YouTube、哔哩哔哩、Wikimedia Commons 和 Blender Video 链接。链接导入限登录用户使用，公开最近识别列表可直接浏览。暂存上限、到期和支持范围见[视频链接手册](docs/VIDEO.md)。
+工作台可识别公开的 YouTube、哔哩哔哩、Wikimedia Commons 和 Blender Video 链接。实际抓取取决于平台对服务器出口的访问许可。链接导入限登录用户使用，公开最近识别列表可直接浏览。暂存上限、到期和支持范围见[视频链接手册](docs/VIDEO.md)。
+
+平台要求登录或限制服务器访问时，可打开官方创作后台，上传你掌握的原始音频或官方导出的 MP4。

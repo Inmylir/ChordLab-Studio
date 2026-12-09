@@ -22,3 +22,11 @@
 ## 腾讯云来源实测
 
 Blender Video 的公开影片完成了提取、识别和导出链路。同一腾讯云出口请求哔哩哔哩样本时收到 412，YouTube 样本要求登录验证，Wikimedia 样本触发限流。哔哩哔哩与 Wikimedia 样本在本地的真实解析已通过。系统在显示来源状态后回收失败抓取的临时文件，文件上传仍可继续。
+
+2026-12-09 用 v0.2.2 在腾讯云重新提交用户指定的公开视频，得到 `VIDEO_PROVIDER_BLOCKED`。该视频已在 Windows 本地完成完整分析与 MIDI 下载。
+
+## 平台登录与作品文件
+
+当来源要求登录、拒绝服务器访问或限流时，任务页给出平台状态，并在支持的平台显示官方创作后台入口。用户可在平台官网完成登录。自有作品可使用原文件，或在平台提供导出时下载后上传 MP4。网站分析文件的第一条音轨。账号登录及媒体处理权限应分别遵守平台提供的授权范围。
+
+哔哩哔哩公开开发者文档列出账号授权、稿件查询和投稿接口。当前未查到供本站以用户授权读取音轨的接口。YouTube API 的账号授权也不授予音视频下载与分离权限。其官方创作后台支持下载本人上传的视频。[哔哩哔哩开放平台](https://open.bilibili.com/doc/) · [YouTube API 政策](https://developers.google.com/youtube/terms/developer-policies) · [YouTube 本人作品下载](https://support.google.com/youtube/answer/56100)
