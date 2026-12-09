@@ -5,12 +5,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import (JSON, Boolean, Float, ForeignKey, Integer, String, Text,
-                        UniqueConstraint, create_engine, event, update)
+                        UniqueConstraint, create_engine, event, func, select, update)
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 ROOT = Path(os.getenv("CHORDLAB_DATA", "./data")).resolve()
 ROOT.mkdir(exist_ok=True, parents=True)
-for name in ("uploads", "audio", "playback", "inference", "exports", "models"):
+for name in ("uploads", "audio", "playback", "inference", "exports", "models", "stems"):
     (ROOT / name).mkdir(exist_ok=True)
 URL = os.getenv("DATABASE_URL") or "sqlite:///" + (ROOT / "chordlab.db").as_posix()
 engine = create_engine(URL, pool_pre_ping=True)
@@ -192,6 +192,17 @@ def lock_owner(db: Session, owner: str):
 def limit_value(db, name, default):
     row = db.get(Setting, name)
     return row.value if row else default
+
+
+def stored_bytes(db, owner):
+    size = db.scalar(select(func.sum(Audio.size)).where(Audio.owner == owner)) or 0
+    for job_id in db.scalars(select(Job.id).where(Job.owner == owner, Job.state == "complete")):
+        for path in (ROOT / "stems").glob(job_id + "-*.m4a"):
+            try:
+                size += path.stat().st_size
+            except FileNotFoundError:
+                pass
+    return size
 
 
 def low_disk():

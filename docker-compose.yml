@@ -9,6 +9,8 @@ x-backend: &backend
   build:
     context: .
     dockerfile: backend/Dockerfile
+    args:
+      CHORDLAB_WITH_DEMUCS: ${CHORDLAB_WITH_DEMUCS:-0}
   restart: unless-stopped
   read_only: true
   tmpfs:
@@ -21,6 +23,8 @@ x-backend: &backend
     CHORDLAB_DATA: /data
     CHORDLAB_ORIGIN: ${CHORDLAB_ORIGIN:?set CHORDLAB_ORIGIN in .env}
     CHORDLAB_MODEL_PATH: /srv/model-configs
+    CHORDLAB_DEMUCS_CHECKPOINT: ${CHORDLAB_DEMUCS_CHECKPOINT:-}
+    CHORDLAB_DEMUCS_THREADS: ${CHORDLAB_DEMUCS_THREADS:-2}
     CHORDLAB_TASK_TIMEOUT: ${CHORDLAB_TASK_TIMEOUT:-1800}
     CHORDLAB_MODEL_THREADS: ${CHORDLAB_MODEL_THREADS:-1}
     CHORDLAB_MAX_MB: ${CHORDLAB_MAX_MB:-500}

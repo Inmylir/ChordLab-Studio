@@ -17,19 +17,20 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .auth import COOKIE, PASSWORDS, USERNAME, admin, current, db_session, digest, fail, login, rate, request_identity, verify_login
-from .contracts import Analyze, ChordRevision, Credentials, ExportRequest, NoteRevision, Options, Registration
+from .contracts import Analyze, ChordRevision, Credentials, ExportRequest, NoteRevision, Options, Registration, SeparationRequest
 from .db import (Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, Invite, MediaImport, PublishedTrack,
                  Job, Login, MB, PARALLEL_PER_USER, PUBLIC_ORIGIN, ROOT, Result, Revision, Setting, Upload, User,
                  engine, initialize, limit_value, lock_owner, low_disk, uid)
 from .media import fetch_endpoint, media_lock, quota_bytes, storage_used
 from .media_api import router as media_router
 from .media_policy import RESERVE_BYTES, clean_title
+from .separation import MAX_SECONDS as STEM_MAX_SECONDS, available as separation_available
 from .uploads import owned_upload
 from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 ANALYSIS_REVISION = "0.1.4"
 
 
@@ -156,7 +157,7 @@ def result_fields(db, job, *fields):
 
 def enqueue(db, owner, audio_id, filename, size, options, fingerprint, reuse=True):
     jobs = select(Job).where(Job.owner == owner, Job.audio_id == audio_id, Job.fingerprint == fingerprint)
-    if reuse:
+    if reuse and not options.get("stem_mode"):
         cached = db.scalar(jobs.where(Job.state == "complete").order_by(Job.created.desc()))
         if cached and (ROOT / "playback" / f"{audio_id}.m4a").is_file():
             old = db.get(Result, cached.id)
@@ -226,13 +227,41 @@ def start_transcription(job_id: str, user=Depends(current), db=Depends(db_sessio
     lock_owner(db, user.id)
     job = owned_job(db, job_id, user)
     options = dict(job.options, transcribe=True)
+    options.pop("stem_mode", None)
     return enqueue(db, user.id, job.audio_id, job.filename, job.size, options, fingerprint(options))
 
 
-@api.post("/analysis/{job_id}/separate")
-def separate(job_id: str, user=Depends(current), db=Depends(db_session)):
-    owned_job(db, job_id, user)
-    fail(501, "SEPARATION_UNAVAILABLE")
+@api.post("/analysis/{job_id}/separate", status_code=202)
+def separate(job_id: str, body: SeparationRequest | None = None, user=Depends(current), db=Depends(db_session)):
+    lock_owner(db, user.id)
+    job = owned_job(db, job_id, user)
+    if not separation_available():
+        fail(501, "SEPARATION_UNAVAILABLE")
+    duration = result_fields(db, job, "duration")["duration"]
+    if duration > STEM_MAX_SECONDS:
+        fail(422, "SEPARATION_TOO_LONG")
+    mode = body.source if body else "all"
+    options = dict(job.options, transcribe=True, stem_mode=mode)
+    signature = fingerprint(options)
+    existing = db.scalar(select(Job).where(Job.owner == user.id, Job.audio_id == job.audio_id,
+                                          Job.fingerprint == signature, Job.cancel.is_(False),
+                                          Job.state.in_((*ACTIVE, "complete")))
+                         .order_by(Job.created.desc()).limit(1))
+    if existing and (ROOT / "audio" / job.audio_id).is_file():
+        return public_job(existing)
+    return enqueue(db, user.id, job.audio_id, job.filename, job.size, options, signature, reuse=False)
+
+
+@api.get("/analysis/{job_id}/stems/{stem}")
+@api.head("/analysis/{job_id}/stems/{stem}")
+def stem_audio(job_id: str, stem: Literal["drums", "bass", "other", "vocals"],
+               user=Depends(current), db=Depends(db_session)):
+    job = owned_job(db, job_id, user)
+    stem_tracks = result_fields(db, job, "stems")["stems"] or []
+    path = ROOT / "stems" / f"{job.id}-{stem}.m4a"
+    if stem not in stem_tracks or not path.is_file():
+        fail(404, "STEM_NOT_FOUND")
+    return FileResponse(path, media_type="audio/mp4", filename=f"{stem}.m4a")
 
 
 @api.get("/analysis/{job_id}/status")
@@ -245,7 +274,7 @@ def analysis(job_id: str, user=Depends(current), db=Depends(db_session)):
     job = owned_job(db, job_id, user)
     summary = public_job(job)
     if job.state == "complete":
-        fields = ("duration", "key", "keys", "rhythm", "structure", "models", "confidence", "midi_state", "warnings")
+        fields = ("duration", "key", "keys", "rhythm", "structure", "models", "confidence", "midi_state", "warnings", "stems")
         summary.update(result_fields(db, job, *fields))
         summary["published"] = db.get(PublishedTrack, job.id) is not None
         source = db.scalar(select(MediaImport).where(MediaImport.audio_id == job.audio_id))
@@ -392,7 +421,7 @@ def export(job_id: str, body: ExportRequest, user=Depends(current), db=Depends(d
     notes = selected(db, job, payload, "notes", body.source)["items"]
     if body.format == "mid" and body.midi in {"transcription", "melody", "bass"} and not notes:
         fail(409, "MIDI_NO_NOTES")
-    if body.format == "mid" and body.midi == "multitrack" and len({n["track"] for n in notes}) < 2:
+    if body.format == "mid" and body.midi == "multitrack" and len({n["track"] for n in notes if not payload.get("stems") or n["track"].startswith("stem-")}) < 2:
         fail(409, "MULTITRACK_UNAVAILABLE")
     if low_disk():
         fail(507, "DISK_LOW")
@@ -524,7 +553,8 @@ def capabilities(db=Depends(db_session)):
     return {"max_bytes": limit_value(db, "upload_bytes", DEFAULT_MAX_BYTES),
             "max_seconds": limit_value(db, "duration", DEFAULT_MAX_SECONDS), "chunk_bytes": CHUNK,
             "modes": ["quick", "standard", "high"], "chord_engine": chord_engine, "chord_engines": engines,
-            "midi": "basic-pitch-0.4.0-icassp2022-onnx", "separation": False,
+            "midi": "basic-pitch-0.4.0-icassp2022-onnx", "separation": separation_available(),
+            "separation_max_seconds": STEM_MAX_SECONDS,
             "video_import": bool(fetch_endpoint()), "video_storage_bytes": quota_bytes(db),
             "video_storage_full": bool(fetch_endpoint()) and storage_used(db) + RESERVE_BYTES > quota_bytes(db)}
 

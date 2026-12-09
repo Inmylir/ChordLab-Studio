@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .audio import ALLOWED_SUBTYPES, signature_ok
 from .auth import current, db_session, fail
-from .db import Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_QUOTA, ROOT, Upload, User, limit_value, lock_owner, low_disk
+from .db import Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_QUOTA, ROOT, Upload, User, limit_value, lock_owner, low_disk, stored_bytes
 
 router = APIRouter(prefix="/uploads")
 
@@ -65,7 +65,7 @@ def init(body: UploadRequest, user: User = Depends(current), db: Session = Depen
         return metadata(match)
     if body.size > limit_value(db, "upload_bytes", DEFAULT_MAX_BYTES):
         fail(413, "UPLOAD_TOO_LARGE")
-    stored = db.scalar(select(func.sum(Audio.size)).where(Audio.owner == user.id)) or 0
+    stored = stored_bytes(db, user.id)
     reserved = db.scalar(select(func.sum(Upload.size)).where(Upload.owner == user.id, Upload.done.is_(False))) or 0
     if stored + reserved + body.size > limit_value(db, "quota_bytes", DEFAULT_QUOTA):
         fail(413, "STORAGE_QUOTA")

@@ -16,9 +16,21 @@ with tempfile.TemporaryDirectory(prefix="restore-", dir=root) as temp:
     temp = pathlib.Path(temp)
     with tarfile.open(fileobj=sys.stdin.buffer, mode="r|gz") as archive:
         for member in archive:
-            if not (member.isreg() or member.isdir()):
+            path = (temp / member.name).resolve()
+            if not path.is_relative_to(temp) or not (member.isfile() or member.isdir()):
                 raise ValueError("Suspicious archive member")
-            archive.extract(member, temp, filter="data")
+            if member.isdir():
+                path.mkdir(parents=True, exist_ok=True)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(member) as source, path.open("xb") as destination:
+                    shutil.copyfileobj(source, destination)
+    database = temp / "chordlab.db"
+    if database.is_file():
+        import sqlite3
+        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+            if db.execute("PRAGMA quick_check").fetchone() != ("ok",) or db.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("SQLite backup failed integrity checks")
     for item in root.iterdir():
         if item != temp:
             if item.is_dir(): shutil.rmtree(item)

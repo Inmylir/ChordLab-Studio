@@ -9,8 +9,13 @@ RUN apt-get update \
  && install -d -o 10001 -g 10001 /data
 WORKDIR /srv
 COPY backend/requirements.txt backend/requirements-runtime-model.txt /tmp/
+ARG CHORDLAB_WITH_DEMUCS=0
 RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  && pip install --no-cache-dir --no-deps -r /tmp/requirements-runtime-model.txt
+RUN if [ "$CHORDLAB_WITH_DEMUCS" = "1" ]; then \
+      pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch==2.10.0+cpu' 'torchaudio==2.10.0+cpu' \
+      && pip install --no-cache-dir 'demucs==4.0.1'; \
+    fi
 COPY backend/app /srv/backend/app
 COPY model-configs /srv/model-configs
 USER 10001:10001

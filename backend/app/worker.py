@@ -12,13 +12,13 @@ import sys
 import tempfile
 import time
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .db import (Audio, DEFAULT_MAX_SECONDS, Export, Invite, Job, Limit, Login, ROOT, Result,
-                 Setting, Upload, User, engine, initialize, lock_owner, low_disk)
+from .db import (Audio, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, Invite, Job, Limit, Login, MediaImport, ROOT, Result,
+                 Setting, Upload, User, engine, initialize, limit_value, lock_owner, low_disk, stored_bytes)
 
-from .media import claim_import, process_import, prune_imports, refresh_import
+from .media import claim_import, media_lock, process_import, prune_imports, quota_bytes, refresh_import, storage_used
 
 TIMEOUT = int(os.getenv("CHORDLAB_TASK_TIMEOUT", "1800"))
 LEASE_SECONDS = 60
@@ -68,6 +68,7 @@ def process_job(job_id, token):
     from .btc_onnx import BTC_VERSION, available, load_model, predict
     from .theory import annotate, keys, rhythm, structure
     from .transcription import MODEL_VERSION, projection, refine_inversions, transcribe
+    from .separation import MODEL_ID as SEPARATION_MODEL, PITCHED_STEMS, run as run_separation
 
     def checkpoint(stage=None):
         changes = {"stage": stage} if stage else {}
@@ -81,7 +82,7 @@ def process_job(job_id, token):
         if not job or job.lease != token:
             return
         audio = db.get(Audio, job.audio_id)
-        audio_id, suffix, options = audio.id, audio.suffix, job.options
+        audio_id, suffix, owner, options = audio.id, audio.suffix, job.owner, job.options
         setting = db.get(Setting, "duration")
         max_duration = setting.value if setting else DEFAULT_MAX_SECONDS
     source = ROOT / "audio" / audio_id
@@ -148,29 +149,69 @@ def process_job(job_id, token):
                     LOG.exception("Transcription failed for %s", job_id)
                     warnings.append("MIDI_FAILED")
                     midi_state = "failed"
-            if notes and options["mode"] == "high" and options["smooth"]:
-                chords = refine_inversions(chords, projection(notes, "bass"))
+            original_notes = list(notes)
+            stem_audio = {}
+            if stem_mode := options.get("stem_mode"):
+                checkpoint("separate")
+                sources = run_separation(source, work, suffix, duration)
+                selected = {"all": PITCHED_STEMS, "accompaniment": ("bass", "other"),
+                            "vocals": ("vocals",), "bass": ("bass",)}[stem_mode]
+                for stem, stem_wave in sources.items():
+                    checkpoint()
+                    compressed = work / f"{stem}.m4a"
+                    playback(stem_wave, compressed, duration, "wav")
+                    stem_audio[stem] = compressed
+                    if stem in selected:
+                        checkpoint("stem_transcribe")
+                        voice = work / f"{stem}-mono.wav"
+                        decode(stem_wave, voice, max_duration + 1, "wav")
+                        notes.extend(transcribe(voice, duration, checkpoint, track=f"stem-{stem}"))
+                notes.sort(key=lambda event: (event["start"], event["track"], event["pitch"]))
+            if original_notes and options["mode"] == "high" and options["smooth"]:
+                chords = refine_inversions(chords, projection(original_notes, "bass"))
             annotate(chords, key_segments)
             if raw is not chords:
                 annotate(raw, key_segments)
             checkpoint("publish")
-        payload = {
-            "duration": round(duration, 6), "waveform": waveform, "chords": chords, "raw_chords": raw,
-            "key": whole_key, "keys": key_segments, "rhythm": beat_info, "structure": sections,
-            "notes": notes, "melody": projection(notes, "melody"), "bass": projection(notes, "bass"),
-            "models": {"chord": chord_model, "midi": MODEL_VERSION if options["transcribe"] else None},
-            "confidence": {"chord": "BTC mean frame softmax or a bounded transform of the top-two chroma template score margin. Neither is calibrated.",
-                           "key": "Correlation margin between the top two key profiles",
-                           "midi": "Mean Basic Pitch activation across the predicted note"},
-            "midi_state": midi_state, "warnings": warnings,
-        }
-        with Session(engine) as db:
-            finished = db.execute(update(Job).where(Job.id == job_id, Job.lease == token, Job.cancel.is_(False))
-                                  .values(state="complete", stage="complete", lease=None, updated=time.time())
-                                  .returning(Job.id)).scalar_one_or_none()
-            if finished:
-                db.add(Result(id=job_id, payload=payload))
-                db.commit()
+            payload = {
+                "duration": round(duration, 6), "waveform": waveform, "chords": chords, "raw_chords": raw,
+                "key": whole_key, "keys": key_segments, "rhythm": beat_info, "structure": sections,
+                "notes": notes, "melody": projection(original_notes, "melody"), "bass": projection(original_notes, "bass"),
+                "stems": list(stem_audio),
+                "models": {"chord": chord_model, "midi": MODEL_VERSION if options["transcribe"] else None,
+                           "separation": SEPARATION_MODEL if stem_audio else None},
+                "confidence": {"chord": "BTC mean frame softmax or a bounded transform of the top-two chroma template score margin. Neither is calibrated.",
+                               "key": "Correlation margin between the top two key profiles",
+                               "midi": "Mean Basic Pitch activation across the predicted note"},
+                "midi_state": midi_state, "warnings": warnings,
+            }
+            with Session(engine) as db:
+                if stem_audio:
+                    media_lock(db)
+                    lock_owner(db, owner)
+                    new_bytes = sum(path.stat().st_size for path in stem_audio.values())
+                    reserved = db.scalar(select(func.sum(Upload.size)).where(Upload.owner == owner, Upload.done.is_(False))) or 0
+                    if stored_bytes(db, owner) + reserved + new_bytes > limit_value(db, "quota_bytes", DEFAULT_QUOTA):
+                        raise AudioError("STORAGE_QUOTA")
+                    if db.scalar(select(MediaImport.id).where(MediaImport.audio_id == audio_id).limit(1)):
+                        if storage_used(db) + new_bytes > quota_bytes(db):
+                            raise AudioError("VIDEO_STORAGE_FULL")
+                finished = db.execute(update(Job).where(Job.id == job_id, Job.lease == token, Job.cancel.is_(False))
+                                      .values(state="complete", stage="complete", lease=None, updated=time.time())
+                                      .returning(Job.id)).scalar_one_or_none()
+                if finished:
+                    written = []
+                    try:
+                        for stem, prepared in stem_audio.items():
+                            destination = ROOT / "stems" / f"{job_id}-{stem}.m4a"
+                            prepared.replace(destination)
+                            written.append(destination)
+                        db.add(Result(id=job_id, payload=payload))
+                        db.commit()
+                    except Exception:
+                        for destination in written:
+                            destination.unlink(missing_ok=True)
+                        raise
     except AudioError as exc:
         worker_state(job_id, token, state="failed", stage="failed", error=str(exc), lease=None)
     except InterruptedError:
@@ -183,6 +224,7 @@ def process_job(job_id, token):
 def remove_job(db, job):
     export_paths = [ROOT / "exports" / identifier for identifier in
                     db.scalars(select(Export.id).where(Export.job_id == job.id))]
+    export_paths.extend((ROOT / "stems").glob(job.id + "-*.m4a"))
     db.delete(job)
     return export_paths
 
@@ -278,6 +320,11 @@ def run_one(job_id, token):
             db.execute(update(Job).where(Job.id == job_id, Job.lease == token)
                        .values(state=outcome, stage=outcome, error=error, lease=None, updated=time.time()))
             db.commit()
+        with Session(engine) as db:
+            complete = db.scalar(select(Job.state).where(Job.id == job_id)) == "complete"
+        if not complete:
+            for path in (ROOT / "stems").glob(job_id + "-*.m4a"):
+                path.unlink(missing_ok=True)
         for path in (ROOT / "inference").glob(job_id + "-*"):
             shutil.rmtree(path, ignore_errors=True)
 

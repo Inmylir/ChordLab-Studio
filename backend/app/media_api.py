@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from .auth import current, db_session, fail, rate
 from .contracts import Options
-from .db import Audio, DEFAULT_QUOTA, Job, MediaImport, PublishedTrack, Result, Upload, limit_value, lock_owner, low_disk
+from .db import DEFAULT_QUOTA, Job, MediaImport, PublishedTrack, Result, Upload, limit_value, lock_owner, low_disk, stored_bytes
 from .media import ACTIVE_IMPORT, fetch_endpoint, media_lock, quota_bytes, storage_used
 from .media_policy import AUDIO_LIMIT, RESERVE_BYTES, parse_video
 
@@ -43,7 +43,7 @@ def queue_video(body: VideoRequest, user=Depends(current), db=Depends(db_session
         fail(429, "VIDEO_QUEUE_LIMIT")
     if quota_bytes(db) < storage_used(db) + RESERVE_BYTES:
         fail(507, "VIDEO_STORAGE_FULL")
-    retained = db.scalar(select(func.sum(Audio.size)).where(Audio.owner == user.id)) or 0
+    retained = stored_bytes(db, user.id)
     pending_upload = db.scalar(select(func.sum(Upload.size)).where(Upload.owner == user.id, Upload.done.is_(False))) or 0
     pending_video = db.scalar(select(func.count()).select_from(pending.subquery())) * AUDIO_LIMIT
     if retained + pending_upload + pending_video + AUDIO_LIMIT > limit_value(db, "quota_bytes", DEFAULT_QUOTA):

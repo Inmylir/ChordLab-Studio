@@ -14,13 +14,14 @@ const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
 const rounded = n => Number(n.toFixed(6));
 const positionOf = (time, row) => row.start <= time && time < row.end;
 
-export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate}) {
+export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation}) {
   const path = '/analysis/' + jobId;
   const [job,setJob]=useState(null), [wave,setWave]=useState(emptyWave), [error,setError]=useState('');
   const [chordSelection,setChord]=useState(null), [noteSelection,setNote]=useState(null);
   const [view,setView]=useState('edited'), [other,setOther]=useState([]), [hover,setHover]=useState(null);
   const [zoom,setZoom]=useState(1), [viewStart,setStart]=useState(0), [follow,setFollow]=useState(true);
   const [track,setTrack]=useState('all'), [snapMode,setSnap]=useState('off'), [rowSize,setRowSize]=useState(12);
+  const [stemMode,setStemMode]=useState('all');
   const [exporting,setExporting]=useState(false), [shortcuts,setShortcuts]=useState(false);
   const chordEd=useEditor(path,'chords',notify), noteEd=useEditor(path,'notes',notify);
   const audio=useRef(null);
@@ -55,7 +56,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
     if (track==='all') return all;
     if (!['melody','bass'].includes(track)) return all.filter(n=>n.track===track);
     const bass=track==='bass';
-    const candidates=all.filter(n=>bass?n.pitch<=57:n.pitch>=48).sort((a,b)=>Math.round(a.start/.045)-Math.round(b.start/.045) ||
+    const candidates=all.filter(n=>!n.track.startsWith('stem-') && (bass?n.pitch<=57:n.pitch>=48)).sort((a,b)=>Math.round(a.start/.045)-Math.round(b.start/.045) ||
       (bass?a.pitch-b.pitch:(b.velocity-a.velocity)+(b.pitch-a.pitch)*.6));
     const rows=[];
     for (const n of candidates) {
@@ -94,9 +95,9 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
     return ()=>window.removeEventListener('keydown',keyboard);
   },[job?.state,time,playing,playback.source,playback.rate,loop]);
 
-  async function jobAction(action) {
+  async function jobAction(action, body) {
     try {
-      const result=await api(path+'/'+action,'POST');
+      const result=await api(path+'/'+action,'POST',body);
       if (result.id===jobId) setJob(j=>({...j,...result})); else navigate('project/'+result.id);
     } catch (e) {notify(e);}
   }
@@ -168,6 +169,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
     </section>
   </main>;
 
+  const stemLabels={drums:t('鼓组','Drums'),bass:t('低音','Bass'),other:t('其他伴奏','Other accompaniment'),vocals:t('人声','Vocals')};
   const tracks=['all',...new Set(noteEd.items.map(n=>n.track).filter(n=>!['melody','bass'].includes(n))),'melody','bass'];
   return <main className="workbench">
     <div className="project-head"><div className="project-title">
@@ -194,6 +196,20 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
           } catch (error) {notify(error);}
         }}>{job.published ? t('从最近识别移除','Remove from public list') : t('公开识别摘要','Publish analysis summary')}</button>
         {job.midi_state!=='completed'&&!job.video_source?.expired&&<button className="secondary" onClick={()=>jobAction('transcribe')}>{t('运行 MIDI 转录','Transcribe MIDI')}</button>}
+        {separation?.available && !job.video_source?.expired && duration<=separation.max_seconds && <div className="stem-controls">
+          <label>{t('分轨转录对象','Stem transcription')}<select value={stemMode} onChange={event=>setStemMode(event.target.value)}>
+            <option value="all">{t('所有可转录声部','All pitched stems')}</option>
+            <option value="accompaniment">{t('伴奏','Accompaniment')}</option>
+            <option value="vocals">{stemLabels.vocals}</option>
+            <option value="bass">{stemLabels.bass}</option>
+          </select></label>
+          <button className="secondary" onClick={()=>jobAction('separate',{source:stemMode})}>{t('分析分轨','Analyze stems')}</button>
+        </div>}
+        {!!job.stems?.length && !job.video_source?.expired && <div className="stem-controls">
+          <h2>{t('下载分离音频','Download stems')}</h2>
+          <ul className="track-list">{job.stems.map(stem=><li key={stem}><Download size={14}/>
+            <a href={'/api/v1'+path+'/stems/'+stem}>{stemLabels[stem]}</a></li>)}</ul>
+        </div>}
       </aside>
       <section className="center-desk">
         <section className="panel timeline-panel"><div className="strip"><h2><Waves size={16}/>{t('音频时间轴','Audio timeline')}</h2>
@@ -214,7 +230,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate})
         </section>
         <section className="panel piano-panel"><div className="strip"><h2><Keyboard size={17}/>{t('钢琴卷帘','Piano roll')}</h2>
           <div className="inline-wrap"><select aria-label={t('当前声部','Current voice')} value={track} onChange={e=>{setTrack(e.target.value);setNote(null);}}>
-            {tracks.map(x=><option key={x} value={x}>{x==='all'?t('所有音符','All notes'):x==='melody'?t('旋律估计','Melody estimate'):x==='bass'?t('低音估计','Bass estimate'):x}</option>)}</select>
+            {tracks.map(x=><option key={x} value={x}>{x==='all'?t('所有音符','All notes'):x==='melody'?t('旋律估计','Melody estimate'):x==='bass'?t('低音估计','Bass estimate'):(x.startsWith('stem-')?stemLabels[x.slice(5)]||x:x)}</option>)}</select>
             <select aria-label={t('吸附','Snap')} value={snapMode} onChange={e=>setSnap(e.target.value)}>
               <option value="off">{t('自由编辑','Free edit')}</option><option value="tenth">0.1 s</option><option value="beats" disabled={!beats.length}>{t('吸附节拍','Snap to beat')}</option></select>
             <button className="icon-button" aria-label={t('新增音符','Add note')} onClick={()=>addNote()}><Plus size={17}/></button></div></div>

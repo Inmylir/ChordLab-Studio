@@ -53,10 +53,16 @@ def paths(audio_id):
     return (ROOT / "audio" / audio_id, ROOT / "playback" / f"{audio_id}.m4a")
 
 
+def cached_paths(db, audio_id):
+    yield from paths(audio_id)
+    for identifier in db.scalars(select(Job.id).where(Job.audio_id == audio_id)):
+        yield from (ROOT / "stems").glob(identifier + "-*.m4a")
+
+
 def storage_used(db):
     size = db.scalar(select(func.count()).select_from(MediaImport).where(MediaImport.state.in_(ACTIVE_IMPORT))) * RESERVE_BYTES
     for audio in db.scalars(select(MediaImport.audio_id).where(MediaImport.audio_id.is_not(None), MediaImport.expired.is_(False))):
-        for path in paths(audio):
+        for path in cached_paths(db, audio):
             try:
                 size += path.stat().st_size
             except FileNotFoundError:
@@ -190,7 +196,7 @@ def prune_imports():
                 active = db.scalar(select(Job.id).where(Job.audio_id == task.audio_id, Job.state.in_(ACTIVE_JOB)).limit(1))
                 if active:
                     continue
-                for path in paths(task.audio_id):
+                for path in cached_paths(db, task.audio_id):
                     path.unlink(missing_ok=True)
                 db.execute(update(Audio).where(Audio.id == task.audio_id).values(size=0))
             task.expired = True

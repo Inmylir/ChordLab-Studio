@@ -10,6 +10,7 @@ import './styles.css';
 const stages = {
   queued: ['等待分析', 'Queued'], preprocess: ['音频预处理', 'Preparing audio'], features: ['提取音频特征', 'Extracting features'],
   chords: ['识别和弦', 'Recognizing chords'], theory: ['分析节拍与调性', 'Analyzing rhythm and key'],
+  separate: ['分离人声与伴奏', 'Separating stems'], stem_transcribe: ['转录分离声部', 'Transcribing stems'],
   transcribe: ['复调 MIDI 转录', 'Transcribing MIDI'], publish: ['生成结果', 'Saving results'], complete: ['已完成', 'Complete'],
   failed: ['失败', 'Failed'], cancelled: ['已取消', 'Cancelled'], running: ['分析中', 'Running'],
 };
@@ -29,6 +30,10 @@ const messages = {
   STORAGE_QUOTA: ['已达到个人存储配额。', 'Your storage quota is full.'],
   RATE_LIMIT: ['操作太频繁，请稍后重试。', 'Too many requests. Try again shortly.'],
   MIDI_FAILED: ['本次 MIDI 转录失败，和弦结果可用。', 'MIDI transcription failed. Chord analysis is available.'],
+  SEPARATION_UNAVAILABLE: ['当前服务器未启用音源分离。', 'Source separation is disabled on this server.'],
+  SEPARATION_TOO_LONG: ['音频超过分轨时长上限。', 'The audio exceeds the separation duration limit.'],
+  SEPARATION_FAILED: ['分轨失败，可继续使用原曲分析。', 'Separation failed. The original analysis is available.'],
+  MULTITRACK_UNAVAILABLE: ['至少需要两个有音符的分轨。', 'At least two tracks with detected notes are required.'],
   MIDI_NO_NOTES: ['当前结果没有可导出的音符。', 'There are no notes to export.'],
   CHORD_INVALID: ['和弦写法无效，例如 Am7 或 C/E。', 'Enter a chord such as Am7 or C/E.'],
   CHORD_OVERLAP: ['和弦时间段不能重叠。', 'Chord regions cannot overlap.'],
@@ -249,7 +254,7 @@ function App() {
         </div>
         <RecentMusic {...{t,lang}}/>
       </main> : jobId ?
-      <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}}/>
+      <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}} separation={{available:caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
       : <main className="page">
         {message && <div className="notice" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
         {importId ? <VideoImportStatus id={importId} {...{navigate,t}}/> : settingsPage ? <>

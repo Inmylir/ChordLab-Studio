@@ -24,6 +24,10 @@ class Analyze(Options):
     upload_id: str = Field(pattern=r"^[a-f0-9]{32}$")
 
 
+class SeparationRequest(BaseModel):
+    source: Literal["all", "accompaniment", "vocals", "bass"] = "all"
+
+
 class ChordEdit(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
     start: float = Field(ge=0)

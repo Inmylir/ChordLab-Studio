@@ -116,7 +116,10 @@ input[type=range]{min-width:0;cursor:pointer}
 .settings-panel{padding:18px;display:flex;flex-direction:column;gap:12px;height:max-content}
 .settings-panel form{margin:0}
 .settings-panel label.check-label{display:flex;align-items:center}
-.set-divider,.rail-divider{height:1px;background:var(--border);margin:8px 0}
+.set-divider,.stem-controls { display: grid; gap: 8px; margin-top: 14px; }
+.stem-controls label { display: grid; gap: 4px; }
+.stem-controls select { max-width: 100%; }
+.rail-divider{height:1px;background:var(--border);margin:8px 0}
 .job-progress{text-align:center;margin:24px auto 0;padding:51px 16px;display:grid;justify-items:center;gap:16px}
 .job-progress h1{font-size:27px;overflow-wrap:anywhere}
 .job-state{display:flex;align-items:center;gap:8px;color:#cfc2fa}

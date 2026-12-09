@@ -74,14 +74,19 @@ def clock(rhythm):
 def midi_data(payload, chords, notes, options):
     kind = options.midi
     streams = {}
+    separated = bool(payload.get("stems"))
+    original = [note for note in notes if not separated or not note["track"].startswith("stem-")]
     if kind in {"chords", "complete"}:
         streams["Chords"] = list(chord_notes(chords, options))
     if kind in {"melody", "bass", "complete"}:
         for voice in ("melody", "bass") if kind == "complete" else (kind,):
-            streams[voice.title()] = projection(notes, voice)
+            streams[voice.title()] = projection(original, voice)
     if kind in {"transcription", "multitrack"}:
         grouped = defaultdict(list)
-        for note in notes:
+        selected = original if kind == "transcription" else [
+            note for note in notes if not separated or note["track"].startswith("stem-")
+        ]
+        for note in selected:
             grouped[note["track"]].append(note)
         streams.update(grouped if grouped else {"Transcription": []})
 
@@ -219,5 +224,8 @@ def create_export(target: Path, payload, chords, notes, options, report):
             for suffix, fn in methods.items():
                 archive.writestr("chords." + suffix, fn(chords))
             kinds = ["chords"] if not notes else ["chords", "transcription", "melody", "bass", "complete"]
+            if len({note["track"] for note in notes if payload.get("stems") and
+                    note["track"].startswith("stem-")}) >= 2:
+                kinds.append("multitrack")
             for kind in kinds:
                 archive.writestr(kind + ".mid", midi_data(payload, chords, notes, options.model_copy(update={"midi": kind})))
