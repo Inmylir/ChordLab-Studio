@@ -14,7 +14,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .db import (Audio, DEFAULT_MAX_SECONDS, Job, MB, MediaImport, PublishedTrack,
+from .db import (Audio, DEFAULT_MAX_SECONDS, Job, MB, MediaImport, PublishedReport, PublishedTrack,
                  ROOT, Setting, engine, limit_value, lock_owner, low_disk, uid)
 from .media_policy import AUDIO_LIMIT, RESERVE_BYTES, RETENTION_SECONDS, clean_title
 
@@ -38,6 +38,17 @@ class RedirectDenied(HTTPRedirectHandler):
 
 def fetch_endpoint():
     return os.getenv("CHORDLAB_FETCH_URL", "").rstrip("/")
+
+
+def publish_report(db, job, source=None, *, detailed=True):
+    if db.get(PublishedTrack, job.id) is None:
+        if source is None:
+            source = db.scalar(select(MediaImport).where(MediaImport.audio_id == job.audio_id).limit(1))
+        db.add(PublishedTrack(job_id=job.id, title=clean_title(Path(job.filename).stem, "Music"),
+                              provider=source.provider if source else "upload", url=source.url if source else None))
+        db.flush()
+    if detailed and db.get(PublishedReport, job.id) is None:
+        db.add(PublishedReport(job_id=job.id))
 
 
 def quota_bytes(db):
@@ -163,15 +174,17 @@ def process_import(identifier, token):
                 audio = Audio(id=audio_id, owner=task.owner, sha256=temporary_digest, size=size, suffix="m4a")
                 db.add(audio)
                 db.flush()
+                options = dict(task.options)
+                detailed = options.pop("publish_details", False)
                 job = Job(owner=task.owner, audio_id=audio_id, filename=clean_title(title, task.provider) + ".m4a",
-                          size=size, options=task.options, fingerprint=uid(), state="queued", stage="queued")
+                          size=size, options=options, fingerprint=uid(), state="queued", stage="queued")
                 db.add(job)
                 db.flush()
                 task.state, task.lease, task.updated = "ready", None, time.time()
                 task.audio_id, task.job_id = audio_id, job.id
                 task.expires = time.time() + RETENTION_SECONDS
                 if task.publish:
-                    db.add(PublishedTrack(job_id=job.id, title=clean_title(title, task.provider), provider=task.provider, url=task.url))
+                    publish_report(db, job, source=task, detailed=detailed)
                 temporary.replace(audio_path)
                 try:
                     db.commit()

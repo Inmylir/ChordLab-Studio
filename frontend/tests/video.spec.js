@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
-test('imports a real public video and shares only the completed summary', async ({page, browser}) => {
+test('imports a real public video and shares its completed analysis', async ({page, browser}) => {
   const video = process.env.CHORDLAB_E2E_VIDEO;
   test.skip(!video, 'Set CHORDLAB_E2E_VIDEO to a licensed video on an enabled provider.');
   const password = process.env.CHORDLAB_E2E_PASSWORD || readFileSync('../.local/browser-test-pass', 'utf8').trim();
@@ -30,10 +30,13 @@ test('imports a real public video and shares only the completed summary', async 
     await guest.goto(new URL('/', page.url()).href);
     await expect(guest.getByRole('heading', {name:'公开最近识别'})).toBeVisible();
     const recent = guest.getByRole('region', {name:'公开最近识别'});
-    await expect(recent.getByRole('link', {name:'打开视频来源'}).first()).toHaveAttribute('href', report.video_source.url);
+    const record=recent.locator('li').filter({has:guest.locator('a[href="#public/'+report.id+'"]')});
+    await expect(record.getByRole('link', {name:'打开视频来源'})).toHaveAttribute('href', report.video_source.url);
+    await record.getByRole('link',{name:/查看识别结果/}).click();
+    await expect(guest.getByRole('heading',{name:'和弦进行'})).toBeVisible();
     expect((await guest.request.get(new URL(analysisPath + '/audio', page.url()).href)).status()).toBe(401);
     await page.getByRole('button', {name:'从最近识别移除'}).click();
-    await expect(page.getByRole('button', {name:'公开识别摘要'})).toBeVisible();
+    await expect(page.getByRole('button', {name:'公开识别结果'})).toBeVisible();
   } finally {
     await guest.close();
   }

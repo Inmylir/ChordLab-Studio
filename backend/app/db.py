@@ -175,6 +175,11 @@ class PublishedTrack(Base):
     url: Mapped[str | None] = mapped_column(String(1024))
 
 
+class PublishedReport(Base):
+    __tablename__ = "public_reports"
+    job_id: Mapped[str] = mapped_column(ForeignKey("public_tracks.job_id", ondelete="CASCADE"), primary_key=True)
+
+
 class Export(Base):
     __tablename__ = "exports"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)

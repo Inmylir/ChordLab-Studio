@@ -1,13 +1,13 @@
 """Authorized video import endpoints and the anonymous metadata feed."""
 import time
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import Field
 from sqlalchemy import func, select
 
 from .auth import current, db_session, fail, rate
 from .contracts import Options
-from .db import DEFAULT_QUOTA, Job, MediaImport, PublishedTrack, Result, Upload, limit_value, lock_owner, low_disk, stored_bytes
+from .db import DEFAULT_QUOTA, Job, MediaImport, PublishedReport, PublishedTrack, Result, Upload, limit_value, lock_owner, low_disk, stored_bytes
 from .media import ACTIVE_IMPORT, fetch_endpoint, media_lock, quota_bytes, storage_used
 from .media_policy import AUDIO_LIMIT, RESERVE_BYTES, parse_video
 
@@ -54,6 +54,7 @@ def queue_video(body: VideoRequest, user=Depends(current), db=Depends(db_session
         fail(507, "DISK_LOW")
     options = {k: getattr(body, k) for k in ("mode", "smooth", "transcribe")}
     options["engine"] = "auto"
+    options["publish_details"] = body.publish
     if options["transcribe"] is None:
         options["transcribe"] = body.mode != "quick"
     task = MediaImport(owner=user.id, url=url, provider=provider, options=options, publish=body.publish)
@@ -83,14 +84,33 @@ def cancel_import(identifier: str, user=Depends(current), db=Depends(db_session)
     db.commit()
 
 
+def published_tracks():
+    return (select(PublishedTrack.job_id.label("id"), PublishedTrack.title, PublishedTrack.provider,
+                   PublishedTrack.url, Job.updated.label("completed"), Result.payload["duration"].label("duration"),
+                   Result.payload["key"].label("key"), Result.payload["rhythm"]["bpm"].label("bpm"),
+                   Result.payload["rhythm"]["meter"].label("meter"), PublishedReport.job_id.is_not(None).label("detailed"))
+            .select_from(PublishedTrack).join(Job, Job.id == PublishedTrack.job_id).join(Result, Result.id == Job.id)
+            .outerjoin(PublishedReport, PublishedReport.job_id == PublishedTrack.job_id).where(Job.state == "complete"))
+
+
 @router.get("/public/recent")
-def recent(db=Depends(db_session)):
-    found = db.execute(
-        select(PublishedTrack.title, PublishedTrack.provider, PublishedTrack.url, Job.updated,
-               Result.payload["duration"], Result.payload["key"], Result.payload["rhythm"]["bpm"])
-        .join(Job, Job.id == PublishedTrack.job_id).join(Result, Result.id == Job.id)
-        .where(Job.state == "complete").order_by(Job.updated.desc(), PublishedTrack.job_id).limit(25)
-    ).all()
-    return {"items": [{"title": title, "provider": provider, "url": url, "completed": stamp,
-                       "duration": duration, "key": key, "bpm": bpm}
-                      for title, provider, url, stamp, duration, key, bpm in found]}
+def recent(offset: int = Query(0, ge=0), db=Depends(db_session)):
+    rows = db.execute(published_tracks().order_by(Job.updated.desc(), PublishedTrack.job_id).offset(offset).limit(26)).mappings().all()
+    return {"items": [dict(row) for row in rows[:25]], "has_more": len(rows) > 25}
+
+
+@router.get("/public/analyses/{job_id}")
+def public_analysis(job_id: str, db=Depends(db_session)):
+    row = db.execute(published_tracks().where(Job.id == job_id)).mappings().one_or_none()
+    if row is None:
+        fail(404, "PUBLIC_ANALYSIS_NOT_FOUND")
+    report = dict(row)
+    if report["detailed"]:
+        fields = ("chords", "keys", "rhythm", "structure", "notes", "midi_state")
+        data = db.execute(select(*(Result.payload[field] for field in fields))
+                          .join(PublishedReport, PublishedReport.job_id == Result.id)
+                          .where(Result.id == job_id)).one_or_none()
+        if data is None:
+            fail(404, "PUBLIC_ANALYSIS_NOT_FOUND")
+        report.update(zip(fields, data))
+    return report

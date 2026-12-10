@@ -19,19 +19,19 @@ from sqlalchemy.orm import Session
 from .auth import COOKIE, PASSWORDS, USERNAME, admin, browser_user, current, db_session, digest, fail, login, rate, request_identity, verify_login
 from .contracts import (Analyze, ChordRevision, Credentials, ExportRequest, NoteRevision, Options, Registration,
                         SeparationRequest, TranscriptionRequest)
-from .db import (Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, GUEST_PASSWORD, GUEST_SECONDS, Invite, MAX_GUEST_JOBS, MediaImport, PublishedTrack,
+from .db import (Audio, CHUNK, DEFAULT_MAX_BYTES, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, GUEST_PASSWORD, GUEST_SECONDS, Invite, MAX_GUEST_JOBS, MediaImport, PublishedReport, PublishedTrack,
                  Job, Login, MB, PARALLEL_PER_USER, PUBLIC_ORIGIN, ROOT, Result, Revision, Setting, Upload, User,
                  engine, initialize, limit_value, lock_owner, low_disk, uid)
-from .media import fetch_endpoint, media_lock, quota_bytes, storage_used
+from .media import fetch_endpoint, media_lock, publish_report, quota_bytes, storage_used
 from .media_api import router as media_router
-from .media_policy import RESERVE_BYTES, clean_title
+from .media_policy import RESERVE_BYTES
 from .separation import MAX_SECONDS as STEM_MAX_SECONDS, available as separation_available
 from .uploads import owned_upload
 from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.2.9"
+VERSION = "0.2.10"
 ANALYSIS_REVISION = "0.1.4"
 MIDI_ANALYSIS_REVISION = "0.1.5"
 
@@ -175,7 +175,7 @@ def result_fields(db, job, *fields):
     return dict(zip(fields, row))
 
 
-def enqueue(db, user, audio_id, filename, size, options, fingerprint, reuse=True):
+def enqueue(db, user, audio_id, filename, size, options, fingerprint, *, publish, reuse=True):
     owner = user.id
     if user.is_guest:
         db.execute(update(Setting).where(Setting.name == "guest_jobs_lock").values(value=1))
@@ -185,16 +185,19 @@ def enqueue(db, user, audio_id, filename, size, options, fingerprint, reuse=True
         if cached and (ROOT / "playback" / f"{audio_id}.m4a").is_file():
             old = db.get(Result, cached.id)
             if old and old.payload.get("midi_state") != "failed":
-                if user.is_guest:
+                if user.is_guest and publish == (db.get(PublishedReport, cached.id) is not None):
                     return dict(public_job(cached), cached=True)
                 clone = Job(owner=owner, audio_id=audio_id, filename=filename, size=size, options=options,
                             fingerprint=fingerprint, state="complete", stage="complete")
                 db.add(clone)
                 db.flush()
                 db.add(Result(id=clone.id, payload=old.payload))
+                if publish:
+                    publish_report(db, clone)
                 db.commit()
                 return dict(public_job(clone), cached=True)
-        active = db.scalar(jobs.where(Job.state.in_(ACTIVE)))
+        matches_visibility = Job.id.in_(select(PublishedReport.job_id))
+        active = db.scalar(jobs.where(Job.state.in_(ACTIVE), matches_visibility if publish else ~matches_visibility))
         if active and not active.cancel:
             return public_job(active)
     if not (ROOT / "audio" / audio_id).is_file():
@@ -211,6 +214,9 @@ def enqueue(db, user, audio_id, filename, size, options, fingerprint, reuse=True
         fail(507, "DISK_LOW")
     job = Job(owner=owner, audio_id=audio_id, filename=filename, size=size, options=options, fingerprint=fingerprint)
     db.add(job)
+    if publish:
+        db.flush()
+        publish_report(db, job)
     db.commit()
     return public_job(job)
 
@@ -240,7 +246,7 @@ def start(body: Analyze, user=Depends(current), db=Depends(db_session)):
     if not upload.done:
         fail(409, "UPLOAD_INCOMPLETE")
     options = job_options(body)
-    return enqueue(db, user, upload.audio_id, upload.filename, upload.size, options, fingerprint(options))
+    return enqueue(db, user, upload.audio_id, upload.filename, upload.size, options, fingerprint(options), publish=True)
 
 
 @api.post("/analysis/{job_id}/retry", status_code=202)
@@ -250,7 +256,8 @@ def retry(job_id: str, body: Options | None = None, user=Depends(current), db=De
     if job.state in ACTIVE:
         fail(409, "JOB_ACTIVE")
     options = job_options(body) if body is not None else job.options
-    return enqueue(db, user, job.audio_id, job.filename, job.size, options, fingerprint(options), reuse=False)
+    return enqueue(db, user, job.audio_id, job.filename, job.size, options, fingerprint(options),
+                   publish=db.get(PublishedReport, job.id) is not None, reuse=False)
 
 
 @api.post("/analysis/{job_id}/transcribe", status_code=202)
@@ -264,7 +271,8 @@ def start_transcription(job_id: str, body: TranscriptionRequest | None = None, u
             options.pop("midi_profile", None)
         else:
             options["midi_profile"] = body.profile
-    return enqueue(db, user, job.audio_id, job.filename, job.size, options, fingerprint(options))
+    return enqueue(db, user, job.audio_id, job.filename, job.size, options, fingerprint(options),
+                   publish=db.get(PublishedReport, job.id) is not None)
 
 
 @api.post("/analysis/{job_id}/separate", status_code=202)
@@ -287,7 +295,8 @@ def separate(job_id: str, body: SeparationRequest | None = None, user=Depends(cu
                          .order_by(Job.created.desc()).limit(1))
     if existing and (ROOT / "audio" / job.audio_id).is_file():
         return public_job(existing)
-    return enqueue(db, user, job.audio_id, job.filename, job.size, options, signature, reuse=False)
+    return enqueue(db, user, job.audio_id, job.filename, job.size, options, signature,
+                   publish=db.get(PublishedReport, job.id) is not None, reuse=False)
 
 
 @api.get("/analysis/{job_id}/stems/{stem}")
@@ -315,6 +324,7 @@ def analysis(job_id: str, user=Depends(current), db=Depends(db_session)):
         fields = ("duration", "key", "keys", "rhythm", "structure", "models", "confidence", "midi_state", "warnings", "stems")
         summary.update(result_fields(db, job, *fields))
         summary["published"] = db.get(PublishedTrack, job.id) is not None
+        summary["public_report"] = db.get(PublishedReport, job.id) is not None
         source = db.scalar(select(MediaImport).where(MediaImport.audio_id == job.audio_id))
         summary["video_source"] = ({"provider": source.provider, "url": source.url,
                                     "expires": source.expires, "expired": source.expired} if source else None)
@@ -327,18 +337,14 @@ class VisibilityUpdate(BaseModel):
 
 @api.patch("/analysis/{job_id}/visibility")
 def visibility(job_id: str, body: VisibilityUpdate, user=Depends(current), db=Depends(db_session)):
-    if user.is_guest:
-        fail(403, "ACCOUNT_REQUIRED")
     lock_owner(db, user.id)
     job = owned_job(db, job_id, user)
     if job.state != "complete":
         fail(409, "ANALYSIS_NOT_READY")
     track = db.get(PublishedTrack, job.id)
-    if body.published and not track:
-        source = db.scalar(select(MediaImport).where(MediaImport.audio_id == job.audio_id))
-        db.add(PublishedTrack(job_id=job.id, title=clean_title(Path(job.filename).stem, "Music"),
-                              provider=source.provider if source else "upload", url=source.url if source else None))
-    if not body.published and track:
+    if body.published:
+        publish_report(db, job)
+    elif track:
         db.delete(track)
     db.commit()
     return {"published": body.published}

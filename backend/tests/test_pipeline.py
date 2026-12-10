@@ -279,7 +279,7 @@ def test_video_import_quota_public_metadata_and_expiration(client, samples, monk
 
     with TestClient(app) as guest:
         items = guest.get(API + "/public/recent").json()["items"]
-        assert any(track["title"] == "Licensed example" and track["url"] == link for track in items)
+        assert any(track["title"] == "Licensed example" and track["url"] == link and track["id"] == job_id for track in items)
         assert all("analysis_id" not in track and "owner" not in track for track in items)
         assert guest.get(endpoint + "/audio").status_code == 401
         assert guest.get(API + "/video-imports/" + ticket).status_code == 401
@@ -290,6 +290,7 @@ def test_video_import_quota_public_metadata_and_expiration(client, samples, monk
     media.prune_imports()
     assert client.get(endpoint + "/audio").json()["detail"] == "VIDEO_AUDIO_EXPIRED"
     assert client.get(endpoint + "/chords").json()["items"]
+    assert client.get(API + "/public/analyses/" + job_id).json()["chords"]
     assert client.get(endpoint).json()["video_source"]["expired"]
     assert client.patch(endpoint + "/visibility", json={"published":False}).json() == {"published":False}
     assert not any(track["url"] == link for track in client.get(API + "/public/recent").json()["items"])
@@ -298,7 +299,7 @@ def test_video_import_quota_public_metadata_and_expiration(client, samples, monk
 
 def test_guest_can_analyze_and_export_in_the_same_browser(samples):
     from app.auth import GUEST_COOKIE, digest
-    from app.db import Login
+    from app.db import Login, PublishedReport
     from app.worker import cleanup
 
     headers = {"Origin": "http://testserver"}
@@ -316,6 +317,8 @@ def test_guest_can_analyze_and_export_in_the_same_browser(samples):
         queued = guest.post(API + "/analysis", json={"upload_id": uploaded["id"], "mode": "quick"})
         assert queued.status_code == 202
         job_id = queued.json()["id"]
+        public = API + "/public/analyses/" + job_id
+        assert other.get(public).status_code == 404
         identifier, lease = claim()
         assert identifier == job_id
         process_job(identifier, lease)
@@ -323,11 +326,31 @@ def test_guest_can_analyze_and_export_in_the_same_browser(samples):
         assert guest.get(endpoint).json()["state"] == "complete"
         assert guest.get(API + "/history").json()["items"][0]["id"] == job_id
         assert guest.get(endpoint + "/audio", headers={"Range": "bytes=0-99"}).status_code == 206
-        assert guest.patch(endpoint + "/visibility", json={"published": True}).status_code == 403
+        assert guest.get(endpoint).json()["public_report"] is True
+        shown = other.get(public).json()
+        assert shown["detailed"] and shown["title"] == "test"
+        assert shown["chords"] == guest.get(endpoint + "/chords?source=optimized").json()["items"]
+        assert set(shown) == {"id", "title", "provider", "url", "completed", "duration", "key", "bpm", "meter", "detailed",
+                              "chords", "keys", "rhythm", "structure", "notes", "midi_state"}
+        assert other.get(public).headers["Cache-Control"] == "private, no-store"
         output = midi_from_response(guest, endpoint, {"midi": "chords"})
         assert other.post(API + "/auth/guest").json()["guest"]
         assert other.get(endpoint).status_code == 404
+        for resource in ("audio", "waveform", "notes", "chords", "stems/bass"):
+            assert other.get(endpoint + "/" + resource).status_code == 404
+        assert other.patch(endpoint + "/visibility", json={"published": False}).status_code == 404
         assert other.get(output).status_code == 404
+        assert guest.patch(endpoint + "/visibility", json={"published": False}).status_code == 200
+        assert other.get(public).status_code == 404
+        assert all(row["id"] != job_id for row in other.get(API + "/public/recent").json()["items"])
+        assert guest.patch(endpoint + "/visibility", json={"published": True}).status_code == 200
+        assert other.get(public).json()["detailed"]
+        with Session(engine) as db:
+            db.delete(db.get(PublishedReport, job_id))  # A listing published before full reports were introduced.
+            db.commit()
+        summary = other.get(public).json()
+        assert summary["detailed"] is False and "chords" not in summary and "notes" not in summary
+        assert guest.patch(endpoint + "/visibility", json={"published": True}).status_code == 200
 
         account_password = secrets.token_urlsafe(24)
         with Session(engine) as db:
@@ -347,6 +370,7 @@ def test_guest_can_analyze_and_export_in_the_same_browser(samples):
             login.expires = time.time() - 1
             db.commit()
         cleanup()
+        assert other.get(public).status_code == 404
         with Session(engine) as db:
             assert db.get(User, owner_id) is None
             assert db.get(Job, job_id) is None

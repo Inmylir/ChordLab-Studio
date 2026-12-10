@@ -4,7 +4,8 @@ import {Activity, AudioLines, ChevronRight, CircleHelp, Clock3, CloudUpload, Fil
         History, Layers3, LayoutGrid, LogOut, Plus, Radio, Settings2, ShieldCheck, SlidersHorizontal, Zap} from 'lucide-react';
 import {api, download, uploadFile} from './api';
 import {Workspace} from './workspace';
-import {RecentMusic, VideoImportForm, VideoImportStatus} from './video';
+import {PublicAnalysis, RecentMusic} from './public';
+import {VideoImportForm, VideoImportStatus} from './video';
 import './styles.css';
 
 const stages = {
@@ -92,6 +93,7 @@ function App() {
   const settingsPage = page === 'settings';
   const historyPage = page === 'history';
   const jobId = /^project\/[a-f0-9]{32}$/.test(page) ? page.split('/')[1] : null;
+  const publicId = /^public\/[a-f0-9]{32}$/.test(page) ? page.split('/')[1] : null;
 
   useEffect(() => {
     const onHash = () => setPage(location.hash.slice(1) || 'home');
@@ -254,7 +256,7 @@ function App() {
     <header className="app-header">
       <a href="#home" className="brand">
         <span className="brand-mark" aria-hidden="true"><AudioLines size={23} strokeWidth={2.6}/></span>
-        <span className="brand-copy"><span>ChordLab <strong>Studio</strong></span><span className="brand-author">{t('作者','By')} Inmylir</span></span>
+        <span className="brand-copy"><span>ChordLab <strong>Studio</strong></span><span className="brand-author" lang="en">By Inmylir</span></span>
       </a>
       <nav className="primary-nav" aria-label={t('主导航', 'Main navigation')}>
         <a className={!historyPage && !settingsPage ? 'active' : ''} href="#home"><LayoutGrid size={16}/>{t('工作台','Studio')}</a>
@@ -267,8 +269,8 @@ function App() {
         {user && !user.guest && <button className="avatar" title={t('退出登录','Sign out')} aria-label={t('退出登录','Sign out')} onClick={logout}>{user.username.slice(0, 2).toUpperCase()}</button>}
       </div>
     </header>
-    {jobId && user ?
-      <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}} canPublish={!user.guest} separation={{available:!user.guest&&caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
+    {publicId ? <PublicAnalysis key={publicId} id={publicId} {...{t, lang, enharmonic}}/> : jobId && user ?
+      <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}} separation={{available:!user.guest&&caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
       : <main className="page">
         {message && <div className="notice" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
         {jobId ? <section className="panel job-progress">
@@ -329,6 +331,8 @@ function App() {
           </div>}
           {!historyPage && <div className="upload-grid">
             <section className="panel upload-panel"><h2><CloudUpload size={19}/>{t('上传音频或 MP4','Upload audio or MP4')}</h2>
+              <p className="subtle publication-note">{t('分析完成后，文件名和识别结果会公开。原始音频仅上传者可访问。',
+                'Completed analyses publish the file name and detected results. The source audio is available only to the uploader.')}</p>
               <div className={'dropzone' + (drop ? ' dropping' : '')} onDragOver={e => {e.preventDefault(); setDrop(true);}}
                 onDragLeave={() => setDrop(false)} onDrop={e => {e.preventDefault(); setDrop(false); choose(e.dataTransfer.files[0]);}}>
                 <div className="drop-icon">{file ? <FileAudio size={30}/> : <CloudUpload size={30}/>}</div>
@@ -355,7 +359,7 @@ function App() {
             </section>
           </div>}
           {!historyPage && user && !user.guest && <VideoImportForm {...{caps,mode,smooth,navigate,t}}/>}
-          {!historyPage && <RecentMusic {...{t,lang}}/>}
+          {!historyPage && <RecentMusic {...{t,lang,enharmonic}}/>}
           <section className="history" aria-label={t('分析记录','Analysis history')}>
             <div className="section-head"><h2><History size={20}/>{historyPage ? t('分析历史','Analysis history') : t('最近分析','Recent analyses')}</h2>
             {historyPage ? <button className="secondary" onClick={() => navigate('home')}><Plus size={15}/>{t('新建分析','New analysis')}</button> : <a className="text-button" href="#history">{t('全部记录','View history')}<ChevronRight size={16}/></a>}</div>

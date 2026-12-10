@@ -27,6 +27,7 @@
 
 - `POST /video-imports` 接收 `url, mode, smooth, publish`，支持已验证公开平台的单视频网址。返回 202 和抓取 ID。达到全站临时配额时返回 507 `VIDEO_STORAGE_FULL`。
 - `GET /video-imports/{id}` 返回 queued、fetching、ready、failed 或取消状态。资源仅所属用户可读。ready 包含 `analysis_id`，随后轮询分析任务。可用 `DELETE /video-imports/{id}` 取消抓取。
-- `GET /public/recent` 可匿名读取最多 25 条公开识别的元数据。
-- `PATCH /analysis/{id}/visibility` 接收 `{"published": true}` 或 false。只有已完成项目的所有者能更改可见性。
+- `GET /public/recent?offset=0` 可匿名分页读取公开记录。每页最多 25 条，响应包含 `has_more`，记录 `id` 可用于公开结果接口。
+- `GET /public/analyses/{id}` 匿名返回公开摘要及已公开的模型识别结果。当前范围包括和弦、调性、节拍、段落及转录音符，原始音频、用户编辑和导出仍需所有者权限。旧版只公开摘要的记录继续只返回摘要。
+- 新上传或默认设置的视频导入在分析完成后公开。`PATCH /analysis/{id}/visibility` 接收 `{"published": true}` 或 `{"published": false}`，已完成项目的访客或账号所有者可以发布或撤下。
 - `PATCH /admin/limits` 可额外设置 `video_storage_mb`，取值为 0–20000 MiB。省略该字段时沿用现有链接音频配额。

@@ -2,7 +2,7 @@ import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
-test('records and edits chord and MIDI analysis from real audio', async ({page},info) => {
+test('records, edits and shares chord and MIDI analysis from real audio', async ({page,browser},info) => {
   const sample=process.env.CHORDLAB_E2E_AUDIO;
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -31,6 +31,7 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
     };
   });
   await page.goto('/');
+  await expect(page.getByText('By Inmylir',{exact:true})).toBeVisible();
   await expect(page.getByLabel('密码')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'分析一首音乐'})).toBeVisible();
   await page.screenshot({path:info.outputPath('home.png')});
@@ -244,5 +245,30 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   await expect(timelineSwitch).toHaveAttribute('aria-pressed','true');
   await timelineSwitch.click();
   await expect(timelineSwitch).toHaveAttribute('aria-pressed','false');
+  const viewer=await browser.newPage({viewport:page.viewportSize()});
+  try {
+    const publicPath='/api/v1/public/analyses/'+id;
+    const url=new URL('/',page.url());
+    await viewer.goto(url.href);
+    const recent=viewer.getByRole('region',{name:'公开最近识别'});
+    const result=recent.locator('a[href="#public/'+id+'"]');
+    await expect(result).toBeVisible();
+    await result.click();
+    await expect(viewer.getByRole('heading',{name:path.parse(name).name,exact:true})).toBeVisible();
+    await expect(viewer.getByRole('region',{name:'和弦进行'}).getByRole('row').nth(1)).toBeVisible();
+    await expect(viewer.getByRole('region',{name:'MIDI 音符'})).toBeVisible();
+    await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2)).toBe(true);
+    await viewer.getByRole('button',{name:'切换到英文'}).click();
+    await expect(viewer.getByRole('region',{name:'Chord progression'})).toBeVisible();
+    await expect(viewer.getByText('By Inmylir',{exact:true})).toBeVisible();
+    const report=await (await viewer.request.get(new URL(publicPath,url).href)).json();
+    const optimized=await (await page.request.get('/api/v1/analysis/'+id+'/chords?source=optimized')).json();
+    expect(report.chords).toEqual(optimized.items);
+    expect(await viewer.locator('audio').count()).toBe(0);
+    expect((await viewer.request.get(new URL('/api/v1/analysis/'+id+'/audio',url).href)).status()).toBe(401);
+    await page.getByRole('button',{name:'从最近识别移除'}).click();
+    await expect(page.getByRole('button',{name:'公开识别结果'})).toBeVisible();
+    expect((await viewer.request.get(new URL(publicPath,url).href)).status()).toBe(404);
+  } finally {await viewer.close();}
   expect(errors).toEqual([]);
 });

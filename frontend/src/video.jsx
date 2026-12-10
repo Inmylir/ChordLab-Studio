@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {AudioLines, ChevronRight, Clock3, Link, LoaderCircle} from 'lucide-react';
+import {AudioLines, Link, LoaderCircle} from 'lucide-react';
 import {api} from './api';
 
 const messages = {
@@ -41,7 +41,7 @@ export function VideoImportForm({caps, mode, smooth, navigate, t}) {
     setError('');
     setBusy(true);
     try {
-      const result = await api('/video-imports', 'POST', {url, mode, smooth, publish: fields.has('publish')});
+      const result = await api('/video-imports', 'POST', {url, mode, smooth});
       navigate('import/' + result.id);
     } catch (err) {setError(err.message);}
     finally {setBusy(false);}
@@ -53,9 +53,8 @@ export function VideoImportForm({caps, mode, smooth, navigate, t}) {
         <input name="url" inputMode="url" placeholder="https://…" maxLength="1024" required/>
       </label>
       <button className="primary" disabled={busy || !caps?.video_import}><AudioLines size={17}/>{t('提取音频并分析', 'Extract and analyze')}</button>
-      <label className="check-label video-publish"><input type="checkbox" name="publish" defaultChecked/>
-        {t('将标题、来源和识别摘要列入公开最近识别', 'List the title, source and analysis summary publicly')}
-      </label>
+      <p className="subtle publication-note">{t('分析完成后，标题、视频来源和识别结果会公开。',
+        'Completed analyses publish the title, video source and detected results.')}</p>
     </form>
     <p className="subtle">{t('支持 YouTube、哔哩哔哩、Wikimedia Commons 和 Blender Video 公开链接。请提交你有权处理的音频。服务器暂存 6 小时。',
       'Supports public links from YouTube, Bilibili, Wikimedia Commons and Blender Video. Submit audio you have permission to process. Source audio is kept for six hours.')}</p>
@@ -106,29 +105,5 @@ export function VideoImportStatus({id, navigate, t}) {
     </p>}
     {active ? <button className="secondary" disabled={!task || cancelling} onClick={cancel}>{t('取消抓取', 'Cancel import')}</button> :
       <button className="secondary" onClick={() => navigate('home')}>{t('返回工作台', 'Back to studio')}</button>}
-  </section>;
-}
-
-export function RecentMusic({t, lang}) {
-  const [tracks, setTracks] = useState(null);
-  const [unavailable, setUnavailable] = useState(false);
-  useEffect(() => {
-    const control = new AbortController();
-    api('/public/recent', 'GET', undefined, control.signal).then(result => setTracks(result.items))
-      .catch(error => {if (error.name !== 'AbortError') setUnavailable(true);});
-    return () => control.abort();
-  }, []);
-  const date = value => new Intl.DateTimeFormat(lang ? 'en' : 'zh-CN', {dateStyle: 'medium', timeStyle: 'short'}).format(value * 1000);
-  return <section className="public-recent panel" aria-label={t('公开最近识别', 'Recently identified music')}>
-    <h2><Clock3 size={18}/>{t('公开最近识别', 'Recently identified music')}</h2>
-    {unavailable ? <p className="subtle">{t('暂时无法载入。', 'Temporarily unavailable.')}</p> : tracks === null ?
-      <p className="subtle" role="status">{t('正在载入…', 'Loading…')}</p> : !tracks.length ?
-      <p className="subtle">{t('暂无公开识别记录。', 'No public analyses yet.')}</p> :
-      <ul>{tracks.map((track, index) => <li key={track.completed + '-' + index}>
-        <div><strong>{track.title}</strong><small>{[track.key?.name, Number.isFinite(track.bpm) && Math.round(track.bpm) + ' BPM',
-          date(track.completed)].filter(Boolean).join(' · ')}</small></div>
-        {track.url && <a href={track.url} target="_blank" rel="noopener noreferrer"
-          aria-label={t('打开视频来源', 'Open video source')}><ChevronRight size={17}/></a>}
-      </li>)}</ul>}
   </section>;
 }

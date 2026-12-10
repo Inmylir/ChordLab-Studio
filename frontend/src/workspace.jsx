@@ -15,7 +15,7 @@ const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
 const rounded = n => Number(n.toFixed(6));
 const positionOf = (time, row) => row.start <= time && time < row.end;
 
-export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation,canPublish}) {
+export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation}) {
   const path = '/analysis/' + jobId;
   const [job,setJob]=useState(null), [wave,setWave]=useState(emptyWave), [error,setError]=useState('');
   const [chordSelection,setChord]=useState(null), [noteSelection,setNote]=useState(null);
@@ -24,6 +24,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
   const [timelineAudition,setTimelineAudition]=useState(()=>localStorage.getItem('chordlab-timeline-audition')==='on');
   const [track,setTrack]=useState('all'), [snapMode,setSnap]=useState('off'), [rowSize,setRowSize]=useState(12);
   const [stemMode,setStemMode]=useState('all');
+  const [visibilityBusy,setVisibilityBusy]=useState(false);
   const [exporting,setExporting]=useState(false), [shortcuts,setShortcuts]=useState(false);
   const chordEd=useEditor(path,'chords',notify), noteEd=useEditor(path,'notes',notify);
   const audio=useRef(null);
@@ -106,6 +107,14 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
       const result=await api(path+'/'+action,'POST',body);
       if (result.id===jobId) setJob(j=>({...j,...result})); else navigate('project/'+result.id);
     } catch (e) {notify(e);}
+  }
+  async function setPublished(published) {
+    setVisibilityBusy(true);
+    try {
+      await api(path+'/visibility','PATCH',{published});
+      setJob(old => ({...old,published,public_report:published}));
+    } catch (e) {notify(e);}
+    finally {setVisibilityBusy(false);}
   }
   async function viewChange(next) {
     try {
@@ -195,12 +204,11 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
         <ul className="track-list"><li><Waves size={14}/>{t('原曲波形','Audio waveform')}</li><li><Grid2X2 size={14}/>{t('和弦 / 调性','Chords / key')}</li>
           <li><Music2 size={14}/>MIDI · {noteEd.items.length}</li></ul>
         <p className="rail-hint">{job.models.chord}</p>
-        {canPublish && <button className="secondary" onClick={async () => {
-          try {
-            const settings = await api(path+'/visibility','PATCH',{published:!job.published});
-            setJob(old => ({...old,...settings}));
-          } catch (error) {notify(error);}
-        }}>{job.published ? t('从最近识别移除','Remove from public list') : t('公开识别摘要','Publish analysis summary')}</button>}
+        <div className="public-owner-actions">
+          {job.published && <a className="text-button" href={'#public/'+job.id}>{t('查看公开结果','View public results')}</a>}
+          {job.published && <button className="secondary small" disabled={visibilityBusy} onClick={()=>setPublished(false)}>{t('从最近识别移除','Remove from public list')}</button>}
+          {!job.public_report && <button className="secondary small" disabled={visibilityBusy} onClick={()=>setPublished(true)}>{t('公开识别结果','Publish analysis results')}</button>}
+        </div>
         {job.midi_state!=='completed'&&!job.video_source?.expired&&<button className="secondary" onClick={()=>jobAction('transcribe')}>{t('运行 MIDI 转录','Transcribe MIDI')}</button>}
         {separation?.available && !job.video_source?.expired && duration<=separation.max_seconds && <div className="stem-controls">
           <label>{t('分轨转录对象','Stem transcription')}<select value={stemMode} onChange={event=>setStemMode(event.target.value)}>
