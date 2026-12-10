@@ -11,16 +11,17 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   await expect(page.getByRole('heading',{name:'分析一首音乐'})).toBeVisible();
   await page.screenshot({path:info.outputPath('home.png')});
   const name=info.project.name.replaceAll(' ','-')+'-'+path.basename(sample);
+  const mimeType=sample.toLowerCase().endsWith('.flac')?'audio/flac':'audio/wav';
   if (info.project.name==='Chromium desktop') {
     const audio=readFileSync(sample);
-    const transfer=await page.evaluateHandle(({bytes,name}) => {
+    const transfer=await page.evaluateHandle(({bytes,name,mimeType}) => {
       const data=new DataTransfer();
-      data.items.add(new File([new Uint8Array(bytes)],name,{type:'audio/wav'}));
+      data.items.add(new File([new Uint8Array(bytes)],name,{type:mimeType}));
       return data;
-    },{bytes:Array.from(audio),name});
+    },{bytes:Array.from(audio),name,mimeType});
     await page.locator('.dropzone').dispatchEvent('drop',{dataTransfer:transfer});
   } else {
-    await page.locator('input[type="file"]').setInputFiles({name,mimeType:'audio/wav',buffer:readFileSync(sample)});
+    await page.locator('input[type="file"]').setInputFiles({name,mimeType,buffer:readFileSync(sample)});
   }
   await page.getByRole('button',{name:'开始分析'}).click();
   const timeline=page.getByLabel('波形与和弦时间轴');
@@ -95,10 +96,25 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   await page.getByRole('button',{name:'应用编辑'}).click();
   await expect(page.getByRole('img',{name:'Cm7/G 吉他指法'})).toBeVisible();
   await expect(page.getByRole('img',{name:'Cm7/G 吉他指法'})).toContainText(/B♭|A♯/);
+  const guitar=page.getByRole('img',{name:'Cm7/G 吉他指法'});
+  const voicing=page.getByLabel('指法方案');
+  const firstShape=await guitar.innerHTML();
+  await voicing.selectOption({index:1});
+  expect(await guitar.innerHTML()).not.toBe(firstShape);
+  const pitches=diagram=>diagram.locator('[data-pitch]').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.pitch)));
+  const usesGAsBass=notes=>Math.min(...notes)%12===7 && [0,3,7,10].every(pc=>notes.some(note=>note%12===pc));
+  expect(usesGAsBass(await pitches(guitar))).toBe(true);
   await page.getByLabel('指法乐器').selectOption('piano');
   const piano=page.getByRole('img',{name:'Cm7/G 钢琴指法'});
   await expect(piano).toBeVisible();
   await expect(piano).toContainText('L5');
+  const close=await pitches(piano);
+  await voicing.selectOption('spread');
+  const spread=await pitches(piano);
+  expect(usesGAsBass(spread)).toBe(true);
+  expect(spread).not.toEqual(close);
+  await voicing.selectOption('high');
+  expect(usesGAsBass(await pitches(piano))).toBe(true);
   await page.locator('.inspector').getByRole('button',{name:'保存',exact:true}).click();
   await expect.poll(async()=>{
     const resp=await page.request.get('/api/v1/analysis/'+id+'/chords');

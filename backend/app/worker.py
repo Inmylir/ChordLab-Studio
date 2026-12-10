@@ -63,7 +63,7 @@ def heartbeat():
 
 
 def process_job(job_id, token):
-    from .audio import AudioError, decode, peaks, playback
+    from .audio import AudioError, decode, peaks, playback, prepare
     from .chords import VERSION, extract, recognize
     from .btc_onnx import BTC_VERSION, available, load_model, predict
     from .theory import annotate, keys, rhythm, structure
@@ -94,10 +94,9 @@ def process_job(job_id, token):
         with tempfile.TemporaryDirectory(prefix=job_id + "-", dir=ROOT / "inference") as workspace:
             work = Path(workspace)
             mono = work / "mono.wav"
-            duration = decode(source, mono, max_duration, suffix)
-            if not play.is_file():
-                playable = work / "play.m4a"
-                playback(source, playable, duration, suffix)
+            playable = None if play.is_file() else work / "play.m4a"
+            duration, decoded_source = prepare(source, mono, playable, max_duration, suffix, checkpoint)
+            if playable is not None:
                 playable.replace(play)
             waveform = peaks(mono)
             checkpoint("features")
@@ -154,7 +153,7 @@ def process_job(job_id, token):
             stem_audio = {}
             if stem_mode := options.get("stem_mode"):
                 checkpoint("separate")
-                sources = run_separation(source, work, suffix, duration)
+                sources = run_separation(decoded_source, work, suffix, duration)
                 selected = {"all": PITCHED_STEMS, "accompaniment": ("bass", "other"),
                             "vocals": ("vocals",), "bass": ("bass",)}[stem_mode]
                 for stem, stem_wave in sources.items():

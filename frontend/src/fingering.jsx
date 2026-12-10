@@ -19,21 +19,22 @@ function chordPitches(symbol) {
   return {tones: intervals[parts[2]].map(semitones => (root + semitones) % 12), bass: pitch(parts[3] || parts[1])};
 }
 
-export function guitarShape(tones, bass) {
-  if (!tones.length) return null;
+function guitarShapes(tones, bass) {
+  if (!tones.length) return [];
   const needed = tones.reduce((mask, pitch) => mask | 1 << pitch, 0);
   const allowed = needed | 1 << bass;
-  let result = null, best = Infinity;
+  const candidates = new Map();
   const shape = [];
   for (let first = 1; first <= 12; first++) {
     const options = tuning.map(open => [-1, 0, first, first + 1, first + 2, first + 3]
       .filter(fret => fret === -1 || (allowed & (1 << ((open + fret) % 12)))));
     function choose(string, mask, lowest, fretted, count, cost, skipped) {
-      if (fretted > 4 || cost >= best) return;
+      if (fretted > 4) return;
       if (string === tuning.length) {
         if ((mask & needed) !== needed || lowest % 12 !== bass) return;
         const score = cost + (6 - count) * 2;
-        if (score < best) {best = score; result = [...shape];}
+        const key = shape.join(',');
+        if (!candidates.has(key)) candidates.set(key, {frets: [...shape], score});
         return;
       }
       for (const fret of options[string]) {
@@ -48,7 +49,16 @@ export function guitarShape(tones, bass) {
     }
     choose(0, 0, Infinity, 0, 0, 0, 0);
   }
-  return result;
+  const ranked = [...candidates.values()].sort((a,b) => a.score - b.score);
+  const positions = new Map();
+  for (const option of ranked) {
+    const pressed = option.frets.filter(fret => fret > 0);
+    option.position = pressed.length ? Math.min(...pressed) : 0;
+    option.open = option.frets.includes(0);
+    const group = `${option.position}:${option.open}`;
+    if (!positions.has(group)) positions.set(group, option);
+  }
+  return [...new Set([...positions.values(), ...ranked])].slice(0, 6);
 }
 
 function Guitar({shape, chord, t, pref}) {
@@ -67,7 +77,7 @@ function Guitar({shape, chord, t, pref}) {
     {shape.map((fret, string) => {
       const x = left + string * step, y = 39 + (fret - start) * 20;
       const midi = tuning[string] + fret, bass = midi === lowest, finger = stopped.findIndex(item => item.string === string) + 1;
-      return <g key={string}>
+      return <g key={string} data-pitch={fret >= 0 ? midi : undefined}>
         <line x1={x} x2={x} y1="29" y2="109" stroke="#696780"/>
         {fret < 0 ? <text x={x} y="22">×</text> : fret === 0 ?
           <circle cx={x} cy="17" r="4" fill="none" stroke={bass ? '#f6c482' : '#c7b5ff'} strokeWidth="2"/> : <>
@@ -80,19 +90,27 @@ function Guitar({shape, chord, t, pref}) {
   </svg>;
 }
 
-function Piano({tones, bass, chord, t, pref}) {
+function pianoShapes(tones, bass) {
   const low = 48 + bass;
   const right = tones.filter(pitch => pitch !== bass).map(pitch => low + (pitch - bass + 12) % 12).sort((a,b) => a-b);
+  return [{key: 'close', low, right},
+    ...(right.length > 1 ? [{key: 'spread', low, right: [...right.slice(1), right[0] + 12]}] : []),
+    {key: 'high', low, right: right.map(pitch => pitch + 12)}];
+}
+
+function Piano({shape: {low, right}, chord, t, pref}) {
   const labels = new Map([[low, 'L5'], ...right.map((pitch, index) => [pitch, `R${fingers[right.length][index]}`])]);
-  const whites = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23];
-  const blacks = [1, 3, 6, 8, 10, 13, 15, 18, 20, 22];
-  return <svg className="fingering-svg" viewBox="0 0 196 97" role="img"
+  const octaves = Math.max(2, Math.floor((Math.max(low, ...right) - 48) / 12) + 1);
+  const repeat = keys => Array.from({length: octaves}, (_, index) => keys.map(pitch => pitch + 12 * index)).flat();
+  const whites = repeat([0, 2, 4, 5, 7, 9, 11]);
+  const blacks = repeat([1, 3, 6, 8, 10]);
+  return <svg className="fingering-svg" viewBox={`0 0 ${whites.length * 14} 97`} role="img"
     aria-label={t(`${chord.chord} 钢琴指法`, `${chord.chord} piano fingering`)}>
     {[whites, blacks].flatMap((keys, layer) => keys.map((pitch, index) => {
       const x = layer ? whites.findIndex(white => white > pitch) * 14 - 4 : index * 14;
       const note = 48 + pitch, finger = labels.get(note);
       const color = note === low ? '#f6c482' : finger ? '#bca8fa' : layer ? '#292737' : '#dcd8e8';
-      return <g key={pitch}>
+      return <g key={pitch} data-pitch={finger ? note : undefined}>
         <rect x={x} y="2" width={layer ? 8 : 14} height={layer ? 43 : 75} fill={color} stroke="#373244"/>
         {finger && <>
           <text className="fingering-number" x={x + (layer ? 4 : 7)} y={layer ? 39 : 69}>{finger}</text>
@@ -105,16 +123,29 @@ function Piano({tones, bass, chord, t, pref}) {
 
 export function Fingering({chord, t, pref}) {
   const [instrument, setInstrument] = useState('guitar');
+  const [guitarChoice, setGuitarChoice] = useState(0), [pianoChoice, setPianoChoice] = useState('close');
   const {tones, bass} = useMemo(() => chordPitches(chord?.chord || 'N'), [chord?.chord]);
-  const shape = useMemo(() => instrument === 'guitar' && bass >= 0 ? guitarShape(tones, bass) : null, [instrument, tones, bass]);
+  const guitar = useMemo(() => instrument === 'guitar' && bass >= 0 ? guitarShapes(tones, bass) : [], [instrument, tones, bass]);
   if (bass < 0 || !tones.length) return null;
+  const piano = instrument === 'piano' ? pianoShapes(tones, bass) : [];
+  const guitarIndex = guitarChoice < guitar.length ? guitarChoice : 0;
+  const pianoShape = piano.find(option => option.key === pianoChoice) || piano[0];
+  const pianoLabels = {close: t('紧凑排列','Close voicing'), spread: t('展开排列','Open voicing'), high: t('右手高八度','Right hand up an octave')};
   return <section className="fingering">
     <label>{t('和弦指法','Chord fingering')}<select aria-label={t('指法乐器','Fingering instrument')} value={instrument} onChange={e=>setInstrument(e.target.value)}>
       <option value="guitar">{t('吉他','Guitar')}</option><option value="piano">{t('钢琴','Piano')}</option>
     </select></label>
-    {instrument === 'piano' ? <Piano {...{tones,bass,chord,t,pref}}/> : shape ? <Guitar {...{shape,chord,t,pref}}/> :
+    {instrument === 'piano' && <label>{t('指法方案','Voicing')}<select aria-label={t('指法方案','Voicing')} value={pianoShape.key} onChange={e=>setPianoChoice(e.target.value)}>
+      {piano.map(option => <option key={option.key} value={option.key}>{pianoLabels[option.key]}</option>)}
+    </select></label>}
+    {instrument === 'guitar' && guitar.length > 0 && <label>{t('指法方案','Voicing')}<select aria-label={t('指法方案','Voicing')} value={guitarIndex} onChange={e=>setGuitarChoice(Number(e.target.value))}>
+      {guitar.map((option,index) => <option key={option.frets.join(',')} value={index}>
+        {`${index + 1}. ${option.position ? t(`第 ${option.position} 品起`, `Fret ${option.position}+`) : t('仅空弦','Open strings')}${option.open && option.position ? t(' · 含空弦',' · Open strings') : ''}`}
+      </option>)}
+    </select></label>}
+    {pianoShape ? <Piano shape={pianoShape} {...{chord,t,pref}}/> : guitar.length ? <Guitar shape={guitar[guitarIndex].frets} {...{chord,t,pref}}/> :
       <p>{t('这个和弦暂无完整的四指按法。可切到钢琴查看构成音。','No complete four-finger shape found. Switch to piano to view its notes.')}</p>}
-    {(instrument === 'piano' || shape) && <p>{instrument === 'piano'
+    {(pianoShape || guitar.length > 0) && <p>{instrument === 'piano'
       ? t('L 左手 · R 右手 · 金色为低音','L left hand · R right hand · Gold bass')
       : t('标准调弦 · ○ 空弦 · × 闷弦 · 金色为低音','Standard tuning · ○ Open · × Mute · Gold bass')}</p>}
   </section>;

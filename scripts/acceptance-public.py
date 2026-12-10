@@ -55,7 +55,7 @@ class Client:
         self.cookie = cookie.split(";", 1)[0]
 
 
-def upload(owner, other, file):
+def upload(owner, other, file, require_multiple=True):
     digest = sha256()
     with file.open("rb") as stream:
         for piece in iter(lambda: stream.read(1024 * 1024), b""):
@@ -63,7 +63,8 @@ def upload(owner, other, file):
     metadata = {"filename": file.name, "size": file.stat().st_size, "resume_key": digest.hexdigest()}
     report, _ = owner.request("/uploads/init", "POST", metadata)
     path = "/uploads/" + report["id"]
-    assert report["part_count"] >= 2, "Use a new sample larger than one upload chunk"
+    if require_multiple:
+        assert report["part_count"] >= 2, "Use a new sample larger than one upload chunk"
     other.request(path, expected=404)
     byte_size = report["chunk_size"]
     with file.open("rb") as stream:
@@ -107,6 +108,7 @@ def main():
     parser.add_argument("--owner")
     parser.add_argument("--other")
     parser.add_argument("--audio", type=Path, required=True)
+    parser.add_argument("--allow-single-part", action="store_true", help="Allow a small regression fixture")
     parser.add_argument("--piano", action="store_true", help="Verify the piano profile on the same audio after general analysis")
     parser.add_argument("--midi-output", type=Path, help="Save the verified MIDI locally. With --piano saves the piano export.")
     args = parser.parse_args()
@@ -124,7 +126,7 @@ def main():
             parser.error("Supply --owner and --other, or use --guest.")
         owner.login(args.owner, os.environ.get("CHORDLAB_ACCEPT_OWNER_PASSWORD") or getpass("Owner account password: "))
         other.login(args.other, os.environ.get("CHORDLAB_ACCEPT_OTHER_PASSWORD") or getpass("Other account password: "))
-    upload_id, parts = upload(owner, other, args.audio)
+    upload_id, parts = upload(owner, other, args.audio, require_multiple=not args.allow_single_part)
     job, _ = owner.request("/analysis", "POST", {"upload_id": upload_id, "mode": "standard"}, expected=202)
     endpoint, report, elapsed = finished_analysis(owner, job)
     with ThreadPoolExecutor(max_workers=4) as workers:

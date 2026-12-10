@@ -157,7 +157,8 @@ kbd{display:inline-block;border:1px solid var(--border);border-radius:4px;paddin
 .pitch-tags span,.theory-items span{background:#262438;border-radius:4px;padding:3px 5px;color:#d8c6fc;font-size:10px}
 .fingering{margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
 .fingering>label{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px}
-.fingering select{font-size:11px;padding:2px 6px;min-height:27px}
+.fingering>label+label{margin-top:5px}
+.fingering select{font-size:11px;padding:2px 6px;min-height:27px;max-width:76%}
 .fingering-svg{display:block;width:100%;max-width:235px;margin:6px auto 0;color:#eee9ff}
 .fingering-svg text{fill:currentColor;text-anchor:middle;font:11px system-ui,sans-serif}
 .fingering-svg .fingering-muted{fill:#b9b7cb;font-size:9px}

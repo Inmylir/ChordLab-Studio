@@ -2,7 +2,9 @@ import math
 import os
 import shutil
 import subprocess
+from hashlib import md5
 from pathlib import Path
+from time import monotonic
 
 RATE = 22050
 BLOCK_SAMPLES = RATE * 30
@@ -76,6 +78,68 @@ def decode(source: Path, target: Path, max_seconds: int, suffix: str | None = No
 def playback(source: Path, target: Path, duration: float, suffix: str) -> None:
     run_ffmpeg(source, target, ["-t", f"{duration:.6f}", "-ac", "2", "-ar", "44100",
                                "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"], demux=suffix)
+
+
+def recover_flac(source: Path, target: Path, max_seconds: int, checkpoint) -> None:
+    """Repack the decoded stream only if it matches the original STREAMINFO."""
+    import soundfile as sf
+
+    with source.open("rb") as stream:
+        header = stream.read(42)
+    if (len(header) != 42 or header[:4] != b"fLaC" or header[4] & 127 or
+            header[5:8] != b"\x00\x00\x22" or header[26:42] == bytes(16)):
+        raise AudioError("AUDIO_DECODE_FAILED")
+    fields = int.from_bytes(header[18:26], "big")
+    rate, channels = fields >> 44, ((fields >> 41) & 7) + 1
+    bits, frames = ((fields >> 36) & 31) + 1, fields & ((1 << 36) - 1)
+    subtype = {8: "PCM_S8", 16: "PCM_16", 24: "PCM_24"}.get(bits)
+    if not (rate and frames and subtype):
+        raise AudioError("AUDIO_DECODE_FAILED")
+    if frames > rate * max_seconds:
+        raise AudioError("AUDIO_TOO_LONG")
+
+    digest = md5(usedforsecurity=False)
+    remaining = frames
+    deadline = monotonic() + 180
+    try:
+        with sf.SoundFile(source) as original:
+            if (original.format, original.samplerate, original.channels, original.subtype) != ("FLAC", rate, channels, subtype):
+                raise AudioError("AUDIO_DECODE_FAILED")
+            with sf.SoundFile(target, "w", samplerate=rate, channels=channels, subtype=subtype, format="FLAC") as clean:
+                while remaining:
+                    checkpoint()
+                    if monotonic() > deadline:
+                        raise AudioError("AUDIO_DECODE_TIMEOUT")
+                    samples = original.read(min(65536, remaining), dtype="int32", always_2d=True)
+                    if not len(samples):
+                        raise AudioError("AUDIO_DECODE_FAILED")
+                    # libsndfile left-aligns PCM in int32. STREAMINFO hashes the
+                    # original signed, interleaved and byte-aligned samples.
+                    packed = (samples >> (32 - bits)).astype("<i4", copy=False).view("uint8").reshape(-1, 4)
+                    digest.update(packed[:, :bits // 8].tobytes())
+                    clean.write(samples)
+                    remaining -= len(samples)
+    except sf.LibsndfileError as exc:
+        raise AudioError("AUDIO_DECODE_FAILED") from exc
+    if digest.digest() != header[26:42]:
+        raise AudioError("AUDIO_DECODE_FAILED")
+
+
+def prepare(source: Path, mono: Path, preview: Path | None, max_seconds: int, suffix: str, checkpoint):
+    def render(input_path):
+        duration = decode(input_path, mono, max_seconds, suffix)
+        if preview is not None:
+            playback(input_path, preview, duration, suffix)
+        return duration
+
+    try:
+        return render(source), source
+    except AudioError as error:
+        if suffix != "flac" or str(error) != "AUDIO_DECODE_FAILED":
+            raise
+        recovered = mono.with_name("recovered.flac")
+        recover_flac(source, recovered, max_seconds, checkpoint)
+    return render(recovered), recovered
 
 
 def peaks(path: Path, buckets: int = 12000) -> dict:
