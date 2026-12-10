@@ -52,7 +52,20 @@ function ticks(start, span, width, paint) {
 
 const KEYBOARD_WIDTH = 46;
 
-export function Timeline({start, span, current, wave, chords, keys, sections, beats, selected, loop, seek, onChord,
+function Playhead({start, span, width, subscribePosition}) {
+  const bar = useRef(null);
+  useLayoutEffect(() => subscribePosition(point => {
+    const visible = width > KEYBOARD_WIDTH && point >= start && point <= start + span;
+    bar.current.hidden = !visible;
+    if (visible) {
+      const x = Math.min(width - 1, KEYBOARD_WIDTH + (point - start) * (width - KEYBOARD_WIDTH) / span);
+      bar.current.style.transform = `translateX(${x}px)`;
+    }
+  }), [start, span, width, subscribePosition]);
+  return <span className="playhead" ref={bar} aria-hidden="true" hidden/>;
+}
+
+export function Timeline({start, span, currentChord, subscribePosition, wave, chords, keys, sections, beats, selected, loop, seek, onChord,
                           onBoundary, onLoop, onHover, edit, pref, t, pan}) {
   const [ref, width] = useCanvas();
   const gesture = useRef(null);
@@ -112,7 +125,7 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
       const row = draft && draft.idx === idx ? {...chord, [draft.edge]: draft.time} : chord;
       if (!inView(row)) continue;
       const x = Math.max(KEYBOARD_WIDTH, convert(row.start)), width = Math.max(1, convert(row.end) - x);
-      const active = chord.start <= current && current < chord.end;
+      const active = idx === currentChord;
       const hue = chordColor(chord);
       ctx.fillStyle = 'hsl(' + hue + ' 43% ' + (active ? 43 : 26) + '%)';
       ctx.fillRect(x + 1, 32, width - 1, 30);
@@ -152,7 +165,6 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
       ctx.fillStyle = '#8271e72a'; ctx.fillRect(a, 68, b - a, 127);
       line(ctx, a, 68, 196, '#a89af5'); line(ctx, b, 68, 196, '#a89af5');
     }
-    if (current >= start && current <= start + span) {ctx.fillStyle='#f0eaff';ctx.fillRect(Math.round(convert(current)),25,1,h-25);}
     ctx.restore();
     ctx.fillStyle = '#1d1f2c';
     ctx.fillRect(0, 0, KEYBOARD_WIDTH - 1, h);
@@ -161,7 +173,7 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
     for (const [label, y] of [[t('时间','Time'),17],[t('和弦','Chord'),52],[t('波形','Wave'),130],[t('调性','Key'),215],[t('段落','Part'),239]]) {
       ctx.fillText(label, 6, y);
     }
-  }, [width, start, span, current, wave, chords, keys, sections, beats, selected, loop, draft, pref, t]);
+  }, [width, start, span, currentChord, wave, chords, keys, sections, beats, selected, loop, draft, pref, t]);
 
   function position(e) {
     const box = ref.current.getBoundingClientRect();
@@ -218,14 +230,16 @@ export function Timeline({start, span, current, wave, chords, keys, sections, be
     gesture.current = null;
     setDraft(null);
   }
-  return <canvas ref={ref} className="timeline-canvas" height={h} aria-label={t('波形与和弦时间轴','Waveform and chord timeline')}
+  return <div className="timeline-surface"><canvas ref={ref} className="timeline-canvas" height={h} aria-label={t('波形与和弦时间轴','Waveform and chord timeline')}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp}
     onPointerCancel={() => {gesture.current = null; setDraft(null);}} onPointerLeave={() => onHover(null)}
     onDoubleClick={e => {const p = position(e); const idx = p.y < 68 && chordAt(p.time); if (idx !== false && idx >= 0) onLoop([chords[idx].start, chords[idx].end]);}}
-    onWheel={e => {if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) pan((e.deltaX || e.deltaY) / width * span);}}/>;
+    onWheel={e => {if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) pan((e.deltaX || e.deltaY) / width * span);}}/>
+    <Playhead {...{start, span, width, subscribePosition}}/>
+  </div>;
 }
 
-export function PianoRoll({start, span, time, notes, selection, onSelect, onUpdate, onAdd, seek, snap, t, rowSize, setRowSize}) {
+export function PianoRoll({start, span, subscribePosition, notes, selection, onSelect, onUpdate, onAdd, seek, snap, t, rowSize, setRowSize}) {
   const [ref, width] = useCanvas();
   const [low, setLow] = useState(48);
   const [scratch, setScratch] = useState(null);
@@ -265,9 +279,8 @@ export function PianoRoll({start, span, time, notes, selection, onSelect, onUpda
       ctx.fillRect(x, y + 1, w, rowSize - 3);
       if (selection === n.index) {ctx.strokeStyle = '#f1e9ff'; ctx.strokeRect(x + .5, y + 1.5, w - 1, rowSize - 4);}
     }
-    if (time >= start && time <= start + span) {ctx.fillStyle='#f0eaff';ctx.fillRect(Math.round(convert(time)),0,1,h);}
     ctx.restore();
-  }, [width, low, rowSize, start, span, time, notes, selection, scratch]);
+  }, [width, low, rowSize, start, span, notes, selection, scratch]);
 
   function position(e) {
     const rect = ref.current.getBoundingClientRect();
@@ -275,7 +288,7 @@ export function PianoRoll({start, span, time, notes, selection, onSelect, onUpda
             pitch: Math.max(low, Math.min(top, top - Math.floor((e.clientY - rect.top) / rowSize)))};
   }
   return <>
-    <canvas ref={ref} className="piano-canvas" height={h} aria-label={t('MIDI 钢琴卷帘','MIDI piano roll')}
+    <div className="piano-surface"><canvas ref={ref} className="piano-canvas" height={h} aria-label={t('MIDI 钢琴卷帘','MIDI piano roll')}
       onPointerDown={e => {
         const p = position(e);
         const n = notes.find(n => n.pitch === p.pitch && n.start <= p.time && n.end >= p.time);
@@ -303,7 +316,7 @@ export function PianoRoll({start, span, time, notes, selection, onSelect, onUpda
       }}
       onPointerCancel={() => {gesture.current = null; setScratch(null);}}
       onDoubleClick={e => {const p = position(e); if (!notes.some(n => n.pitch === p.pitch && n.start <= p.time && n.end >= p.time)) onAdd(p.time, p.pitch);}}
-    />
+    /><Playhead {...{start, span, width, subscribePosition}}/></div>
     <div className="piano-scale">
       <label>{t('音高范围','Pitch range')}<input aria-label={t('音高范围','Pitch range')} type="range" min="0" max={128 - count} value={low} onChange={e => setLow(+e.target.value)}/></label>
       <label>{t('纵向缩放','Vertical zoom')}<input aria-label={t('纵向缩放','Vertical zoom')} type="range" min="8" max="28" value={rowSize} onChange={e => setRowSize(+e.target.value)}/></label>

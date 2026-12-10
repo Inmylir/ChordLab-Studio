@@ -72,28 +72,30 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
   useEffect(() => {
     if (job?.video_source?.expired && synth.length && playback.source === 'audio') playback.changeSource('midi');
   }, [job?.video_source?.expired, synth.length]);
-  const {time,playing,loop,seek,toggle}=playback;
-  const index=chordSelection ?? chords.findIndex(c=>positionOf(time,c));
+  const {time,playing,loop,seek,toggle,getPosition,subscribePosition}=playback;
+  const currentChord=chords.findIndex(c=>positionOf(time,c));
+  const index=playing ? currentChord : chordSelection ?? currentChord;
   const chord=chords[index], note=noteEd.items[noteSelection];
   function pan(value) {setStart(clamp(value,0,Math.max(0,duration-span)));}
   function magnify(factor) {
     const next=clamp(zoom*factor,1,Math.max(1,Math.min(512,duration/1.5))), width=duration/next;
-    setZoom(next);setStart(clamp(time-width*.35,0,Math.max(0,duration-width)));
+    setZoom(next);setStart(clamp(getPosition()-width*.35,0,Math.max(0,duration-width)));
   }
   useEffect(() => {
     if (follow && playing && (time<viewStart || time>=viewStart+span*.97)) pan(time-span*.06);
   },[time,playing,follow,viewStart,span]);
+  useEffect(() => {if (playing) setChord(null);}, [playing]);
   useEffect(() => {
     if (job?.state!=='complete') return;
     function keyboard(e) {
       if (e.target.closest('input,select,textarea,button,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code==='Space') {e.preventDefault();toggle();}
-      if (e.code==='ArrowLeft') {e.preventDefault();seek(time-(e.shiftKey?10:2));}
-      if (e.code==='ArrowRight') {e.preventDefault();seek(time+(e.shiftKey?10:2));}
+      if (e.code==='ArrowLeft') {e.preventDefault();seek(getPosition()-(e.shiftKey?10:2));}
+      if (e.code==='ArrowRight') {e.preventDefault();seek(getPosition()+(e.shiftKey?10:2));}
     }
     window.addEventListener('keydown',keyboard);
     return ()=>window.removeEventListener('keydown',keyboard);
-  },[job?.state,time,playing,playback.source,playback.rate,loop]);
+  },[job?.state,playing,playback.source,playback.rate,loop,duration]);
 
   async function jobAction(action, body) {
     try {
@@ -107,7 +109,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
       setView(next);setChord(null);
     } catch (e) {notify(e);}
   }
-  function selectChord(idx) {setChord(idx);seek(chords[idx].start);}
+  function selectChord(idx) {setChord(playing ? null : idx);seek(chords[idx].start);}
   function changeChords(rows) {chordEd.change([...rows].sort((a,b)=>a.start-b.start));}
   function changeChord(idx,fields) {changeChords(chords.map((c,i)=>i===idx?{...c,...fields}:c));}
   function split(idx=index, replacement=false) {
@@ -218,7 +220,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
             <button className="icon-button" aria-label={t('缩小时间轴','Zoom out timeline')} onClick={()=>magnify(1/1.7)}><ZoomOut size={17}/></button>
             <button className="icon-button" aria-label={t('放大时间轴','Zoom in timeline')} onClick={()=>magnify(1.7)}><ZoomIn size={17}/></button>
             <button className={'icon-button'+(follow?' on':'')} aria-label={t('跟随播放','Follow playhead')} aria-pressed={follow} onClick={()=>setFollow(!follow)}><Target size={17}/></button></div></div>
-          <Timeline start={viewStart} span={span} current={time} {...{wave,chords,beats,loop,t}} keys={job.keys} sections={job.structure}
+          <Timeline start={viewStart} span={span} {...{currentChord,subscribePosition,wave,chords,beats,loop,t}} keys={job.keys} sections={job.structure}
             selected={index} seek={p=>{seek(p);setChord(null);}} onChord={selectChord}
             onBoundary={(idx,edge,value)=>changeChord(idx,{[edge]:rounded(clamp(value,0,duration))})} onLoop={playback.setLoop}
             onHover={setHover} edit={view==='edited'} pref={enharmonic} pan={delta=>pan(viewStart+delta)}/>
@@ -234,7 +236,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
             <select aria-label={t('吸附','Snap')} value={snapMode} onChange={e=>setSnap(e.target.value)}>
               <option value="off">{t('自由编辑','Free edit')}</option><option value="tenth">0.1 s</option><option value="beats" disabled={!beats.length}>{t('吸附节拍','Snap to beat')}</option></select>
             <button className="icon-button" aria-label={t('新增音符','Add note')} onClick={()=>addNote()}><Plus size={17}/></button></div></div>
-          <PianoRoll start={viewStart} {...{span,time,notes,seek,snap,t,rowSize,setRowSize}} selection={noteSelection}
+          <PianoRoll start={viewStart} {...{span,subscribePosition,notes,seek,snap,t,rowSize,setRowSize}} selection={noteSelection}
             onSelect={setNote} onUpdate={changeNote} onAdd={addNote}/>
           <div className="strip piano-foot"><button className="secondary small" disabled={!beats.length||!noteEd.items.length} onClick={quantize}>
             {t('按节拍量化','Quantize to beats')}</button><Toolbar editor={noteEd} clear={()=>setNote(null)} t={t}/></div>

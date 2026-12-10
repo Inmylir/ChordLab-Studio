@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
 export function useTransport(audio, duration, notes, speed, report) {
   const [time, setTime] = useState(0), [playing, setPlaying] = useState(false);
@@ -7,14 +7,27 @@ export function useTransport(audio, duration, notes, speed, report) {
   const anchor = useRef({time: 0, now: 0}), engine = useRef(null), master = useRef(null);
   const position = useRef(0), voices = useRef(new Map()), list = useRef(notes);
   const pendingSeek = useRef(null);
+  const mediaClock = useRef(null), positionListeners = useRef(new Set());
   list.current = notes;
+  const getPosition = useCallback(() => position.current, []);
+  const subscribePosition = useCallback(listener => {
+    positionListeners.current.add(listener);
+    listener(position.current);
+    return () => positionListeners.current.delete(listener);
+  }, []);
+  function publishPosition(point) {
+    position.current = point;
+    for (const listener of positionListeners.current) listener(point);
+  }
   function applySeek() {
     const node = audio.current;
-    if (node?.readyState && pendingSeek.current !== null) node.currentTime = pendingSeek.current;
+    if (!node?.readyState || pendingSeek.current === null) return;
+    if (Math.abs(node.currentTime - pendingSeek.current) > .001) node.currentTime = pendingSeek.current;
+    finishSeek();
   }
   function finishSeek() {
-    if (pendingSeek.current === null || !audio.current) return;
-    if (Math.abs(audio.current.currentTime - pendingSeek.current) < .17) pendingSeek.current = null;
+    const node = audio.current;
+    if (node?.readyState && !node.seeking) pendingSeek.current = null;
   }
   function release(voice) {
     const now = engine.current.currentTime;
@@ -29,17 +42,17 @@ export function useTransport(audio, duration, notes, speed, report) {
     const next = Math.max(0, Math.min(duration, value));
     pendingSeek.current = next;
     applySeek();
-    position.current = next;
+    mediaClock.current = null;
+    publishPosition(next);
     anchor.current = {time: next, now: performance.now()};
     setTime(next);
     silence();
   }
   async function toggle() {
-    if (playing) {audio.current?.pause(); setPlaying(false); return;}
+    if (playing) {audio.current?.pause(); setTime(position.current); setPlaying(false); return;}
     if (position.current >= duration - .02) seek(loop?.[0] || 0);
     try {
       if (source === 'audio') {
-        pendingSeek.current = position.current;
         applySeek();
         await audio.current.play();
       } else {
@@ -59,20 +72,36 @@ export function useTransport(audio, duration, notes, speed, report) {
   useEffect(() => {
     if (audio.current) {audio.current.playbackRate = rate; audio.current.volume = volume;}
     if (master.current) master.current.gain.value = volume;
-    anchor.current = {time: position.current, now: performance.now()};
   }, [rate, volume, duration]);
+  useEffect(() => {
+    mediaClock.current = null;
+    anchor.current = {time: position.current, now: performance.now()};
+  }, [rate, source]);
   useEffect(() => {
     if (!playing) return;
     let token;
     let updated = 0;
+    function audioPosition(now) {
+      const node = audio.current;
+      if (pendingSeek.current !== null || !node) return pendingSeek.current ?? position.current;
+      const sampled = node.currentTime;
+      if (node.paused || node.seeking || node.readyState < 3) {
+        mediaClock.current = null;
+        return Math.max(position.current, sampled);
+      }
+      // Keep native audio authoritative even when its exposed clock advances in steps.
+      if (mediaClock.current?.time !== sampled) mediaClock.current = {time: sampled, now};
+      const estimate = sampled + Math.min(.05, (now - mediaClock.current.now) * rate / 1000);
+      return Math.max(position.current, estimate);
+    }
     function frame(now) {
-      finishSeek();
-      let point = source === 'audio' ? (pendingSeek.current ?? audio.current.currentTime) : anchor.current.time + (now - anchor.current.now) * rate / 1000;
-      if (loop && loop[1] - loop[0] > .06 && point >= loop[1]) {
+      let point = source === 'audio' ? audioPosition(now) : anchor.current.time + (now - anchor.current.now) * rate / 1000;
+      const physical = source === 'audio' ? (pendingSeek.current ?? audio.current?.currentTime ?? point) : point;
+      if (loop && loop[1] - loop[0] > .06 && physical >= loop[1]) {
         seek(loop[0]); point = loop[0];
         if (source === 'audio' && audio.current.paused) audio.current.play().catch(report);
       }
-      if (point >= duration || source === 'audio' && audio.current.ended) {
+      if (point >= duration && physical >= duration || source === 'audio' && audio.current.ended) {
         audio.current.pause(); seek(duration); setPlaying(false); return;
       }
       if (source === 'midi' && engine.current) {
@@ -100,8 +129,9 @@ export function useTransport(audio, duration, notes, speed, report) {
           if (!live.has(i)) {release(voice); voices.current.delete(i);}
         }
       }
-      position.current = point;
-      if (now - updated >= 35) {setTime(point); updated = now;}
+      point = Math.min(point, duration);
+      publishPosition(point);
+      if (now - updated >= 75) {setTime(point); updated = now;}
       token = requestAnimationFrame(frame);
     }
     token = requestAnimationFrame(frame);
@@ -109,5 +139,9 @@ export function useTransport(audio, duration, notes, speed, report) {
   }, [playing, rate, source, loop, duration]);
   useEffect(() => () => {silence(); engine.current?.close();}, []);
   return {time, playing, source, rate, volume, loop, setLoop, setRate, setVolume, seek, toggle, applySeek, finishSeek,
-    changeSource: value => {audio.current?.pause(); setPlaying(false); setSource(value); silence();}};
+    getPosition, subscribePosition,
+    changeSource: value => {
+      audio.current?.pause(); setTime(position.current); setPlaying(false); setSource(value); silence();
+      if (value === 'audio') {pendingSeek.current = position.current; applySeek();}
+    }};
 }

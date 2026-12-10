@@ -136,6 +136,9 @@ input[type=range]{min-width:0;cursor:pointer}
 .strip,.scrollbar,.piano-scale,.help-strip{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px 9px}
 .strip h2{font-size:13px;white-space:nowrap}.strip select,.transport select{min-height:29px;font-size:12px;padding:3px 5px}
 .timeline-panel,.piano-panel{overflow:hidden}
+.timeline-surface,.piano-surface{position:relative}
+.playhead{position:absolute;left:0;top:0;bottom:0;width:1px;background:#f0eaff;pointer-events:none;will-change:transform}
+.timeline-surface .playhead{top:25px}
 .timeline-canvas,.piano-canvas{display:block;width:100%;touch-action:pan-y}
 .timeline-canvas{height:250px;cursor:crosshair}.piano-canvas{height:258px;cursor:crosshair}
 .scrollbar{padding:1px 7px}.scrollbar input,.transport>input{flex:1}
@@ -152,6 +155,14 @@ kbd{display:inline-block;border:1px solid var(--border);border-radius:4px;paddin
 .current-chord strong{font-size:25px;line-height:1.1}.current-chord span{font-size:10px;color:#d4cbe8;font-variant-numeric:tabular-nums}
 .pitch-tags,.editor-actions,.inspector-actions{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
 .pitch-tags span,.theory-items span{background:#262438;border-radius:4px;padding:3px 5px;color:#d8c6fc;font-size:10px}
+.fingering{margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
+.fingering>label{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px}
+.fingering select{font-size:11px;padding:2px 6px;min-height:27px}
+.fingering-svg{display:block;width:100%;max-width:235px;margin:6px auto 0;color:#eee9ff}
+.fingering-svg text{fill:currentColor;text-anchor:middle;font:11px system-ui,sans-serif}
+.fingering-svg .fingering-muted{fill:#b9b7cb;font-size:9px}
+.fingering-svg .fingering-number{fill:#221a31;font-size:8px;font-weight:700}
+.fingering p{margin:1px 0 6px;color:var(--muted);font-size:10px}
 .theory-items{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}
 .candidates{margin-top:9px}.candidates h3{font-size:11px;color:var(--muted);font-weight:500}
 .candidate{width:100%;display:flex;justify-content:space-between;border-bottom:1px solid var(--border);color:#d9d3e9;font-size:11px;text-align:left}

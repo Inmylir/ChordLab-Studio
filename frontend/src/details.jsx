@@ -1,8 +1,9 @@
-import React,{useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
 import {Download, Headphones, Layers3, Music2, Pause, Play, Plus, Repeat2, Scissors, Trash2, Volume2} from 'lucide-react';
 import {download} from './api';
 import {Toolbar} from './editor';
 import {stamp, spelling,chordColor} from './timeline';
+import {Fingering} from './fingering';
 
 export function ExportBar({jobId,t,notify}) {
   const [format,setFormat]=useState('zip');
@@ -55,6 +56,7 @@ export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,editor
         <div><dt>{t('分数','Score')}</dt><dd title={t('未经概率校准的识别分数','Uncalibrated recognition score')}>{chord.confidence==null?'—':chord.confidence.toFixed(2)}</dd></div>
       </dl>
       <div className="pitch-tags">{chord.notes?.map(n=><span key={n}>{describe(n)}</span>)}</div>
+      <Fingering chord={chord} t={t} pref={enharmonic}/>
       {chord.theory?.length>0&&<div className="theory-items">{chord.theory.map(item=><span key={item.type}>{theory[item.type]}</span>)}</div>}
       {chord.alternatives?.length>0&&<div className="candidates"><h3>{t('候选和弦','Alternatives')}</h3>
         {chord.alternatives.map(a=><button type="button" className="candidate" key={a.chord} disabled={!editable} onClick={()=>change({chord:a.chord})}><span>{describe(a.chord)}</span><span>{a.score.toFixed(2)}</span></button>)}</div>}
@@ -82,13 +84,30 @@ export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,editor
 }
 
 export function Transport({audio,path,playback:p,duration,chord,t,hasNotes,scrub,audioExpired}) {
+  const scrubber = useRef(null), dragging = useRef(null);
+  useLayoutEffect(() => p.subscribePosition(point => {
+    if (dragging.current === null) scrubber.current.value = point;
+  }), [p.subscribePosition, duration]);
+  function cancelScrub(e) {
+    if (dragging.current !== e.pointerId) return;
+    dragging.current = null;
+    e.currentTarget.value = p.getPosition();
+  }
   return <div className="transport">
     <audio ref={audio} src={audioExpired ? undefined : '/api/v1'+path+'/audio'} preload="metadata" onLoadedMetadata={p.applySeek} onSeeked={p.finishSeek}/>
     <div className="transport-play"><button className="play-button" aria-label={p.playing?t('暂停','Pause'):t('播放','Play')} onClick={p.toggle} disabled={audioExpired && !hasNotes}>{p.playing?<Pause size={19}/>:<Play size={19}/>}</button>
       <span className="timecode">{stamp(p.time,2)} <span>/ {stamp(duration,2)}</span></span>
       <button className={'icon-button'+(p.loop?' on':'')} aria-label={t('循环播放','Loop playback')} aria-pressed={!!p.loop}
         onClick={()=>p.setLoop(p.loop?null:chord?[chord.start,chord.end]:[0,duration])}><Repeat2 size={18}/></button></div>
-    <input type="range" min="0" max={duration} step=".001" value={p.time} aria-label={t('播放位置','Playback position')} onChange={e=>scrub(+e.target.value)}/>
+    <input ref={scrubber} type="range" min="0" max={duration} step=".001" defaultValue="0" aria-label={t('播放位置','Playback position')}
+      onPointerDown={e=>{
+        if (e.isPrimary && e.button === 0) {dragging.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);}
+      }}
+      onPointerUp={e=>{
+        if (dragging.current === e.pointerId) {dragging.current=null;scrub(+e.currentTarget.value);}
+      }}
+      onPointerCancel={cancelScrub} onLostPointerCapture={cancelScrub}
+      onChange={e=>{if(dragging.current===null)scrub(+e.currentTarget.value);}}/>
     <div className="transport-right">
       <label className="audio-source"><Headphones size={16}/><select aria-label={t('试听来源','Playback source')} value={p.source} onChange={e=>p.changeSource(e.target.value)}><option value="audio" disabled={audioExpired}>{t('原曲','Audio')}</option><option value="midi" disabled={!hasNotes}>MIDI</option></select></label>
       <label className="volume"><Volume2 size={17}/><input type="range" min="0" max="1" step=".01" value={p.volume} aria-label={t('音量','Volume')} onChange={e=>p.setVolume(+e.target.value)}/></label>

@@ -32,7 +32,7 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   expect(chords.length).toBeGreaterThan(2);
   const audio=await page.request.get('/api/v1/analysis/'+id+'/audio',{headers:{Range:'bytes=0-2047'}});
   expect(audio.status()).toBe(206);
-  const target=chords.findIndex(c=>c.chord!=='N' && c.start>.1);
+  const target=chords.findIndex(c=>c.chord!=='N' && c.start>.1 && c.end-c.start>.6);
   await page.getByLabel('跳到和弦').selectOption(String(target));
   const offset=await page.getByLabel('播放位置').inputValue();
   expect(Math.abs(Number(offset)-chords[target].start)).toBeLessThan(.035);
@@ -40,31 +40,70 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   await expect.poll(async()=>Number(await page.getByLabel('播放位置').inputValue()),
     {timeout:8000,soft:true,message:'Authenticated native audio must advance the playhead'}).toBeGreaterThan(Number(offset)+.05);
   const pause=page.getByRole('button',{name:'暂停',exact:true});
-  if (await pause.isVisible()) await pause.click();
-  await page.getByRole('button',{name:'放大时间轴'}).click();
-  const lines = () => page.evaluate(() => {
-    return ['.timeline-canvas','.piano-canvas'].map((selector,index) => {
-      const canvas = document.querySelector(selector);
-      const ratio = canvas.width / canvas.clientWidth;
-      const row = canvas.getContext('2d').getImageData(0,Math.round((index ? 4 : 73) * ratio),canvas.width,1).data;
-      for (let x = 0; x < canvas.width; x++) {
-        const i = x * 4;
-        if (row[i] === 240 && row[i+1] === 234 && row[i+2] === 255) return x / ratio;
+  if (info.project.name==='Chromium desktop') {
+    const motion=await page.evaluate(async () => {
+      const slider=document.querySelector('.transport>input');
+      const bars=[...document.querySelectorAll('.playhead')];
+      const before=[];
+      for (let i=0;i<32;i++) {
+        await new Promise(requestAnimationFrame);
+        before.push({progress:+slider.value, positions:bars.map(bar=>new DOMMatrix(getComputedStyle(bar).transform).m41)});
       }
-      return -200;
+      return {advances:new Set(before.map(row=>row.progress)).size,
+        forward:before.every((row,i)=>i===0||row.progress>=before[i-1].progress),
+        aligned:before.every(({positions:[wave,piano]})=>Math.abs(wave-piano)<1)};
     });
-  });
+    expect(motion.advances).toBeGreaterThan(20);
+    expect(motion.forward && motion.aligned).toBe(true);
+    const scrubber=page.getByLabel('播放位置');
+    const box=await scrubber.boundingBox();
+    await page.mouse.move(box.x+box.width*.34,box.y+box.height*.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.44,box.y+box.height*.5,{steps:8});
+    const held=Number(await scrubber.inputValue());
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    expect(Number(await scrubber.inputValue())).toBe(held);
+    await page.mouse.up();
+    await expect.poll(()=>page.locator('audio').evaluate(node=>node.currentTime)).toBeGreaterThan(held-.2);
+    await page.getByLabel('播放速度').selectOption('1.5');
+    await expect.poll(()=>page.locator('audio').evaluate(node=>node.playbackRate)).toBe(1.5);
+    await page.getByLabel('跳到和弦').selectOption(String(target));
+    await page.getByLabel('循环播放').click();
+    await expect(page.getByLabel('循环播放')).toHaveAttribute('aria-pressed','true');
+    const wrapped=await page.locator('audio').evaluate((node,{start,end}) => new Promise(resolve=>{
+      node.currentTime=end-.16;
+      const deadline=performance.now()+2600;
+      function frame(now) {
+        if (!node.seeking && node.currentTime>=start-.025 && node.currentTime<end-.26) resolve(true);
+        else if (now>deadline) resolve(false);
+        else requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }),chords[target]);
+    expect(wrapped).toBe(true);
+    await page.getByLabel('循环播放').click();
+  }
+  if (await pause.isVisible()) await pause.click();
+  await page.getByLabel('跳到和弦').selectOption(String(target));
+  await page.getByRole('button',{name:'放大时间轴'}).click();
+  const lines = () => page.locator('.playhead').evaluateAll(bars=>bars.map(bar=>bar.hidden?-200:bar.getBoundingClientRect().left));
   await expect.poll(async () => {
     const [wave,piano] = await lines();
     return wave >= 0 && piano >= 0 && Math.abs(wave-piano) <= 1;
   }).toBe(true);
-  await page.getByLabel('编辑和弦').fill('Cm7');
+  await page.getByLabel('编辑和弦').fill('Cm7/G');
   await page.getByRole('button',{name:'应用编辑'}).click();
+  await expect(page.getByRole('img',{name:'Cm7/G 吉他指法'})).toBeVisible();
+  await expect(page.getByRole('img',{name:'Cm7/G 吉他指法'})).toContainText(/B♭|A♯/);
+  await page.getByLabel('指法乐器').selectOption('piano');
+  const piano=page.getByRole('img',{name:'Cm7/G 钢琴指法'});
+  await expect(piano).toBeVisible();
+  await expect(piano).toContainText('L5');
   await page.locator('.inspector').getByRole('button',{name:'保存',exact:true}).click();
   await expect.poll(async()=>{
     const resp=await page.request.get('/api/v1/analysis/'+id+'/chords');
     return (await resp.json()).items[target].chord;
-  }).toBe('Cm7');
+  }).toBe('Cm7/G');
   await page.getByRole('button',{name:'新增音符'}).click();
   await page.getByLabel('力度',{exact:true}).fill('73');
   await page.locator('.note-form').getByRole('button',{name:'应用',exact:true}).click();
