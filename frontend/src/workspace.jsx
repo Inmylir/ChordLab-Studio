@@ -1,9 +1,9 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Download, FileAudio, Grid2X2, Headphones, Keyboard,
-        Layers3, LoaderCircle, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Scissors, Target, Trash2,
+import {ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, FileAudio, Grid2X2, Keyboard,
+        Layers3, LoaderCircle, Music2, Plus, RotateCcw, Target,
         Volume2, VolumeX, Waves, ZoomIn, ZoomOut} from 'lucide-react';
-import {api, download} from './api';
-import {Timeline, PianoRoll, stamp, spelling, chordColor} from './timeline';
+import {api} from './api';
+import {Timeline, PianoRoll, noteNames, stamp, spelling} from './timeline';
 import {useTransport} from './transport';
 import {Toolbar, useEditor} from './editor';
 import {ChordPanel, ExportBar, NoteForm, Transport} from './details';
@@ -11,15 +11,19 @@ import {useFingering} from './fingering';
 
 const active = ['queued','running'];
 const emptyWave = {peaks:[],step:1};
+const empty = [];
 const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
 const rounded = n => Number(n.toFixed(6));
 const positionOf = (time, row) => row.start <= time && time < row.end;
 
-export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation}) {
+export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation,publicReport}) {
   const path = '/analysis/' + jobId;
-  const [job,setJob]=useState(null), [wave,setWave]=useState(emptyWave), [error,setError]=useState('');
+  const [ownedJob,setJob]=useState(null), [wave,setWave]=useState(emptyWave), [error,setError]=useState('');
+  const readOnly=Boolean(publicReport);
+  const job=publicReport ?? ownedJob;
+  const ready=readOnly || job?.state==='complete';
   const [chordSelection,setChord]=useState(null), [noteSelection,setNote]=useState(null);
-  const [view,setView]=useState('edited'), [other,setOther]=useState([]), [hover,setHover]=useState(null);
+  const [view,setView]=useState(readOnly?'optimized':'edited'), [other,setOther]=useState([]), [hover,setHover]=useState(null);
   const [zoom,setZoom]=useState(1), [viewStart,setStart]=useState(0), [follow,setFollow]=useState(true);
   const [timelineAudition,setTimelineAudition]=useState(()=>localStorage.getItem('chordlab-timeline-audition')==='on');
   const [track,setTrack]=useState('all'), [snapMode,setSnap]=useState('off'), [rowSize,setRowSize]=useState(12);
@@ -29,6 +33,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
   const chordEd=useEditor(path,'chords',notify), noteEd=useEditor(path,'notes',notify);
   const audio=useRef(null);
   useEffect(() => {
+    if (readOnly) return;
     let timer, abort=false;
     async function poll() {
       try {
@@ -49,13 +54,14 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
     }
     poll();
     return () => {abort=true;clearTimeout(timer);};
-  }, [path]);
+  }, [path,readOnly]);
 
   const duration=job?.duration || 0, span=duration/zoom || 1;
-  const beats=job?.rhythm?.beats || [];
-  const chords=view==='edited'?chordEd.items:other;
+  const beats=job?.rhythm?.beats ?? empty;
+  const chords=readOnly ? job.chords ?? empty : view==='edited' ? chordEd.items : other;
+  const noteRows=readOnly ? job.notes ?? empty : noteEd.items;
   const notes=useMemo(() => {
-    const all=noteEd.items.map((n,index)=>({...n,index}));
+    const all=noteRows.map((n,index)=>({...n,index}));
     if (track==='all') return all;
     if (!['melody','bass'].includes(track)) return all.filter(n=>n.track===track);
     const bass=track==='bass';
@@ -69,16 +75,14 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
       rows.push({...n,track});
     }
     return rows;
-  },[track,noteEd.items]);
+  },[track,noteRows]);
   const synth=useMemo(()=>[...notes].sort((a,b)=>a.start-b.start),[notes]);
-  const playback=useTransport(audio,duration,synth,speed,notify);
-  useEffect(() => {
-    if (job?.video_source?.expired && synth.length && playback.source === 'audio') playback.changeSource('midi');
-  }, [job?.video_source?.expired, synth.length]);
+  const hasAudio=ready && !readOnly && !job.video_source?.expired;
+  const playback=useTransport(audio,duration,synth,speed,notify,hasAudio);
   const {time,playing,loop,seek,toggle,getPosition,subscribePosition}=playback;
   const currentChord=chords.findIndex(c=>positionOf(time,c));
   const index=playing ? currentChord : chordSelection ?? currentChord;
-  const chord=chords[index], note=noteEd.items[noteSelection];
+  const chord=chords[index], note=noteRows[noteSelection];
   const fingering=useFingering(chord?.chord,playback.volume);
   useEffect(() => {localStorage.setItem('chordlab-timeline-audition',timelineAudition?'on':'off');},[timelineAudition]);
   function pan(value) {setStart(clamp(value,0,Math.max(0,duration-span)));}
@@ -91,7 +95,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
   },[time,playing,follow,viewStart,span]);
   useEffect(() => {if (playing) setChord(null);}, [playing]);
   useEffect(() => {
-    if (job?.state!=='complete') return;
+    if (!ready) return;
     function keyboard(e) {
       if (e.target.closest('input,select,textarea,button,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code==='Space') {e.preventDefault();toggle();}
@@ -100,7 +104,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
     }
     window.addEventListener('keydown',keyboard);
     return ()=>window.removeEventListener('keydown',keyboard);
-  },[job?.state,playing,playback.source,playback.rate,loop,duration]);
+  },[ready,playing,playback.source,playback.rate,playback.canPlay,loop,duration]);
 
   async function jobAction(action, body) {
     try {
@@ -172,7 +176,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
     }));
   }
 
-  if (error || !job || job.state!=='complete') return <main className="job-page page">
+  if (error || !ready) return <main className="job-page page">
     <a href="#home" className="text-button"><ArrowLeft size={17}/>{t('返回工作台','Back to studio')}</a>
     <section className="panel job-progress"><span className="hero-icon"><FileAudio size={25}/></span>
       <h1>{job?.filename||t('打开分析','Opening analysis')}</h1>
@@ -185,25 +189,28 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
   </main>;
 
   const stemLabels={drums:t('鼓组','Drums'),bass:t('低音','Bass'),other:t('其他伴奏','Other accompaniment'),vocals:t('人声','Vocals')};
-  const tracks=['all',...new Set(noteEd.items.map(n=>n.track).filter(n=>!['melody','bass'].includes(n))),'melody','bass'];
+  const tracks=['all',...new Set(noteRows.map(n=>n.track).filter(n=>!['melody','bass'].includes(n))),'melody','bass'];
+  const back=readOnly ? t('返回公开记录','Back to public records') : t('返回工作台','Back to studio');
   return <main className="workbench">
     <div className="project-head"><div className="project-title">
-      <a className="icon-button" href="#home" aria-label={t('返回工作台','Back to studio')}><ArrowLeft size={19}/></a>
-      <div><h1>{job.filename}</h1><span>{stamp(duration)} · {t('音频分析','Audio analysis')}</span></div>
+      <a className="icon-button" href="#home" aria-label={back}><ArrowLeft size={19}/></a>
+      <div><h1>{readOnly ? job.title : job.filename}</h1><span>{stamp(duration)} · {readOnly ? t('公开识别 · 只读','Public analysis · Read-only') : t('音频分析','Audio analysis')}</span></div>
       </div><div className="inline-wrap"><button className="secondary" onClick={()=>setShortcuts(!shortcuts)}><Keyboard size={16}/>{t('快捷键','Shortcuts')}</button>
-      <button className="primary" onClick={()=>setExporting(!exporting)}><Download size={16}/>{t('导出','Export')}<ChevronDown size={14}/></button></div></div>
-    {shortcuts&&<div className="help-strip"><kbd>Space</kbd>{t('播放 / 暂停','Play / pause')} · <kbd>← →</kbd>{t('跳转 2 秒','Seek 2 sec')} · <kbd>Shift</kbd>{t('拖选波形区间循环','Drag on waveform to loop')}</div>}
+      {readOnly ? job.url && <a className="icon-button" href={job.url} target="_blank" rel="noopener noreferrer" aria-label={t('打开视频来源','Open video source')}><ExternalLink size={17}/></a> :
+        <button className="primary" onClick={()=>setExporting(!exporting)}><Download size={16}/>{t('导出','Export')}<ChevronDown size={14}/></button>}</div></div>
+    {shortcuts&&<div className="help-strip"><kbd>Space</kbd>{t('播放 / 暂停','Play / pause')} · <kbd>← →</kbd>{t('跳转 2 秒','Seek 2 sec')} · <kbd>Shift</kbd>{t('拖选时间轴区间循环','Drag on the timeline to loop')}</div>}
     {exporting&&<ExportBar {...{jobId,t,notify}}/>}
     {job.video_source?.expired && <p className="help-strip">{t('原音频暂存已清理，仍可查看和导出分析。','The temporary source audio expired. Analysis and exports are available.')}</p>}
+    {readOnly && !job.detailed && <p className="help-strip">{t('此记录公开了时长、调性和节拍摘要。','This record shares a summary of duration, key and tempo.')}</p>}
     <div className="desk">
       <aside className="rail panel"><h2><FileAudio size={16}/>{t('项目信息','Project info')}</h2>
         <dl>{[[t('调性','Key'),spelling(job.key?.name,enharmonic)],['Camelot',job.key?.camelot],
-          [t('关系调','Relative key'),spelling(job.key?.relative,enharmonic)],['BPM',job.rhythm.bpm?.toFixed(1)],
-          [t('拍号','Meter'),job.rhythm.meter||t('不确定','Uncertain')]].map(([key,val])=><div key={key}><dt>{key}</dt><dd>{val||'—'}</dd></div>)}</dl>
+          [t('关系调','Relative key'),spelling(job.key?.relative,enharmonic)],['BPM',(job.rhythm?.bpm ?? job.bpm)?.toFixed(1)],
+          [t('拍号','Meter'),(job.rhythm?.meter ?? job.meter)||t('不确定','Uncertain')]].map(([key,val])=><div key={key}><dt>{key}</dt><dd>{val||'—'}</dd></div>)}</dl>
         <div className="rail-divider"/><h2><Layers3 size={16}/>{t('分析轨道','Analysis tracks')}</h2>
-        <ul className="track-list"><li><Waves size={14}/>{t('原曲波形','Audio waveform')}</li><li><Grid2X2 size={14}/>{t('和弦 / 调性','Chords / key')}</li>
-          <li><Music2 size={14}/>MIDI · {noteEd.items.length}</li></ul>
-        <p className="rail-hint">{job.models.chord}</p>
+        <ul className="track-list"><li><Waves size={14}/>{readOnly?t('节拍','Beats'):t('原曲波形','Audio waveform')}</li><li><Grid2X2 size={14}/>{t('和弦 / 调性','Chords / key')}</li>
+          <li><Music2 size={14}/>MIDI · {noteRows.length}</li></ul>
+        {!readOnly && <><p className="rail-hint">{job.models?.chord}</p>
         <div className="public-owner-actions">
           {job.published && <a className="text-button" href={'#public/'+job.id}>{t('查看公开结果','View public results')}</a>}
           {job.published && <button className="secondary small" disabled={visibilityBusy} onClick={()=>setPublished(false)}>{t('从最近识别移除','Remove from public list')}</button>}
@@ -223,22 +230,23 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
           <h2>{t('下载分离音频','Download stems')}</h2>
           <ul className="track-list">{job.stems.map(stem=><li key={stem}><Download size={14}/>
             <a href={'/api/v1'+path+'/stems/'+stem}>{stemLabels[stem]}</a></li>)}</ul>
-        </div>}
+        </div>}</>}
       </aside>
       <section className="center-desk">
         <section className="panel timeline-panel"><div className="strip"><h2><Waves size={16}/>{t('音频时间轴','Audio timeline')}</h2>
           <div className="inline-wrap timeline-tools"><button type="button" className={'icon-button timeline-audition'+(timelineAudition?' on':'')}
             aria-pressed={timelineAudition} onClick={()=>setTimelineAudition(value=>!value)}>
             {timelineAudition?<Volume2 size={16} aria-hidden="true"/>:<VolumeX size={16} aria-hidden="true"/>}{t('色块试听','Chord preview')}
-          </button><select value={view} aria-label={t('和弦来源','Chord source')} onChange={e=>viewChange(e.target.value)}>
-            <option value="edited">{t('编辑视图','Editable')}</option><option value="optimized">{t('优化结果','Optimized')}</option><option value="raw">{t('原始识别','Raw analysis')}</option></select>
+          </button>{!readOnly && <select value={view} aria-label={t('和弦来源','Chord source')} onChange={e=>viewChange(e.target.value)}>
+            <option value="edited">{t('编辑视图','Editable')}</option><option value="optimized">{t('优化结果','Optimized')}</option><option value="raw">{t('原始识别','Raw analysis')}</option></select>}
             <button className="icon-button" aria-label={t('缩小时间轴','Zoom out timeline')} onClick={()=>magnify(1/1.7)}><ZoomOut size={17}/></button>
             <button className="icon-button" aria-label={t('放大时间轴','Zoom in timeline')} onClick={()=>magnify(1.7)}><ZoomIn size={17}/></button>
             <button className={'icon-button'+(follow?' on':'')} aria-label={t('跟随播放','Follow playhead')} aria-pressed={follow} onClick={()=>setFollow(!follow)}><Target size={17}/></button></div></div>
-          <Timeline start={viewStart} span={span} {...{currentChord,subscribePosition,wave,chords,beats,loop,t}} keys={job.keys} sections={job.structure}
+          <Timeline start={viewStart} span={span} {...{currentChord,subscribePosition,chords,beats,loop,t}} wave={readOnly?null:wave}
+            keys={job.keys ?? empty} sections={job.structure ?? empty}
             selected={index} seek={p=>{seek(p);setChord(null);}} onChord={selectChord} onPreview={timelineAudition?fingering.playChord:undefined}
             onBoundary={(idx,edge,value)=>changeChord(idx,{[edge]:rounded(clamp(value,0,duration))})} onLoop={playback.setLoop}
-            onHover={setHover} edit={view==='edited'} pref={enharmonic} pan={delta=>pan(viewStart+delta)}/>
+            onHover={setHover} edit={!readOnly && view==='edited'} pref={enharmonic} pan={delta=>pan(viewStart+delta)}/>
           <div className="scrollbar">
             <button className="icon-button" aria-label={t('向左滚动','Scroll left')} onClick={()=>pan(viewStart-span*.4)}><ChevronLeft size={16}/></button>
             <input type="range" min="0" max={Math.max(.001,duration-span)} step=".001" value={viewStart} disabled={zoom===1} aria-label={t('时间轴滚动','Scroll timeline')} onChange={e=>pan(+e.target.value)}/>
@@ -248,15 +256,20 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
         <section className="panel piano-panel"><div className="strip"><h2><Keyboard size={17}/>{t('钢琴卷帘','Piano roll')}</h2>
           <div className="inline-wrap"><select aria-label={t('当前声部','Current voice')} value={track} onChange={e=>{setTrack(e.target.value);setNote(null);}}>
             {tracks.map(x=><option key={x} value={x}>{x==='all'?t('所有音符','All notes'):x==='melody'?t('旋律估计','Melody estimate'):x==='bass'?t('低音估计','Bass estimate'):(x.startsWith('stem-')?stemLabels[x.slice(5)]||x:x)}</option>)}</select>
-            <select aria-label={t('吸附','Snap')} value={snapMode} onChange={e=>setSnap(e.target.value)}>
+            {!readOnly && <><select aria-label={t('吸附','Snap')} value={snapMode} onChange={e=>setSnap(e.target.value)}>
               <option value="off">{t('自由编辑','Free edit')}</option><option value="tenth">0.1 s</option><option value="beats" disabled={!beats.length}>{t('吸附节拍','Snap to beat')}</option></select>
-            <button className="icon-button" aria-label={t('新增音符','Add note')} onClick={()=>addNote()}><Plus size={17}/></button></div></div>
+            <button className="icon-button" aria-label={t('新增音符','Add note')} onClick={()=>addNote()}><Plus size={17}/></button></>}</div></div>
           <PianoRoll start={viewStart} {...{span,subscribePosition,notes,seek,snap,t,rowSize,setRowSize}} selection={noteSelection}
-            onSelect={setNote} onUpdate={changeNote} onAdd={addNote}/>
-          <div className="strip piano-foot"><button className="secondary small" disabled={!beats.length||!noteEd.items.length} onClick={quantize}>
-            {t('按节拍量化','Quantize to beats')}</button><Toolbar editor={noteEd} clear={()=>setNote(null)} t={t}/></div>
-          {note&&<NoteForm key={[noteSelection,note.start,note.end,note.pitch,note.velocity].join('-')} {...{note,t,duration}}
-            apply={fields=>changeNote(noteSelection,fields)} remove={()=>{noteEd.change(noteEd.items.filter((_,i)=>i!==noteSelection));setNote(null);}}/>}
+            onSelect={setNote} onUpdate={readOnly?undefined:changeNote} onAdd={readOnly?undefined:addNote}/>
+          {readOnly ? note && <p className="strip subtle">
+            <strong>{noteNames[note.pitch%12]}{Math.floor(note.pitch/12)-1}</strong>
+            <span>{stamp(note.start,2)} – {stamp(note.end,2)}</span><span>{t('力度','Velocity')} {note.velocity}</span>
+          </p> : <>
+            <div className="strip piano-foot"><button className="secondary small" disabled={!beats.length||!noteRows.length} onClick={quantize}>
+              {t('按节拍量化','Quantize to beats')}</button><Toolbar editor={noteEd} clear={()=>setNote(null)} t={t}/></div>
+            {note&&<NoteForm key={[noteSelection,note.start,note.end,note.pitch,note.velocity].join('-')} {...{note,t,duration}}
+              apply={fields=>changeNote(noteSelection,fields)} remove={()=>{noteEd.change(noteRows.filter((_,i)=>i!==noteSelection));setNote(null);}}/>}
+          </>}
         </section>
       </section>
       <ChordPanel key={view} {...{chord,chords,index,view,t,enharmonic,duration,fingering,merge,insert}} editor={chordEd} change={fields=>changeChord(index,fields)}
@@ -266,7 +279,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
     {hover&&<div className="chord-tooltip" style={{left:Math.min(window.innerWidth-205,hover.x+12),top:Math.min(window.innerHeight-75,hover.y+14)}}>
       <strong>{spelling(hover.chord.chord,enharmonic)}</strong> · {stamp(hover.chord.start,2)}–{stamp(hover.chord.end,2)}
       <small>{hover.chord.notes?.map(n=>spelling(n,enharmonic)).join(' · ')} {hover.chord.confidence==null?'':' / '+hover.chord.confidence.toFixed(2)}</small></div>}
-    <Transport {...{audio,path,playback,duration,chord,t}} hasNotes={notes.length>0} audioExpired={job.video_source?.expired}
+    <Transport {...{audio,path,playback,duration,chord,t,hasAudio}} hasNotes={notes.length>0}
       scrub={value=>{seek(value);if(follow)pan(value-span*.25);setChord(null);}}/>
   </main>;
 }

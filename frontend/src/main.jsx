@@ -252,7 +252,7 @@ function App() {
     } catch (error) {notify(error);}
   }
 
-  return <div className={'shell' + (jobId && user ? ' has-workspace' : '')}>
+  return <div className={'shell' + (publicId || (jobId && user) ? ' has-workspace' : '')}>
     <header className="app-header">
       <a href="#home" className="brand">
         <span className="brand-mark" aria-hidden="true"><AudioLines size={23} strokeWidth={2.6}/></span>
@@ -269,7 +269,7 @@ function App() {
         {user && !user.guest && <button className="avatar" title={t('退出登录','Sign out')} aria-label={t('退出登录','Sign out')} onClick={logout}>{user.username.slice(0, 2).toUpperCase()}</button>}
       </div>
     </header>
-    {publicId ? <PublicAnalysis key={publicId} id={publicId} {...{t, lang, enharmonic}}/> : jobId && user ?
+    {publicId ? <PublicAnalysis key={publicId} id={publicId} {...{t, enharmonic, speed, notify}}/> : jobId && user ?
       <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}} separation={{available:!user.guest&&caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
       : <main className="page">
         {message && <div className="notice" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
@@ -359,7 +359,7 @@ function App() {
             </section>
           </div>}
           {!historyPage && user && !user.guest && <VideoImportForm {...{caps,mode,smooth,navigate,t}}/>}
-          {!historyPage && <RecentMusic {...{t,lang,enharmonic}}/>}
+          {!historyPage && <RecentMusic {...{t,enharmonic}} formatDate={value=>date(value,lang)}/>}
           <section className="history" aria-label={t('分析记录','Analysis history')}>
             <div className="section-head"><h2><History size={20}/>{historyPage ? t('分析历史','Analysis history') : t('最近分析','Recent analyses')}</h2>
             {historyPage ? <button className="secondary" onClick={() => navigate('home')}><Plus size={15}/>{t('新建分析','New analysis')}</button> : <a className="text-button" href="#history">{t('全部记录','View history')}<ChevronRight size={16}/></a>}</div>
@@ -378,7 +378,7 @@ function App() {
           <footer className="page-footer"><span><AudioLines size={17}/>ChordLab Studio</span><span><Radio size={14}/>{t('私人音乐工作站','Private music workstation')}</span></footer>
         </>}
       </main>}
-    {jobId && user && message && <div className="notice toast" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
+    {(publicId || (jobId && user)) && message && <div className="notice toast" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
   </div>;
 }
 

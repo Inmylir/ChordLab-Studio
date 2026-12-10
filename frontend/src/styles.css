@@ -196,28 +196,13 @@ kbd{display:inline-block;border:1px solid var(--border);border-radius:4px;paddin
   .transport-right{margin-left:auto}.transport-right .volume,.audio-source svg{display:none}
 }
 
-.video-panel,.public-recent{padding:16px;margin:14px 0}
+.video-panel{padding:16px;margin:14px 0}
 .video-panel form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:end;margin:12px 0}
 .video-panel label{display:grid;gap:6px;color:var(--muted);font-size:12px;min-width:0}
 .video-panel input[name=url]{width:100%;min-width:0}
 .publication-note{margin-top:7px}
 .video-panel .publication-note{grid-column:1/-1;margin-top:0}
-.public-recent h2{margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .public-recent ul{list-style:none;margin:0;padding:0}
-.public-recent li{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--border);gap:10px}
-.public-recent li div{min-width:0;display:grid;gap:3px}
-.public-recent strong{overflow-wrap:anywhere}
-.public-recent small{color:var(--muted)}
-.public-track-actions{display:flex;gap:5px;align-items:center;flex:none;white-space:nowrap}
 .public-owner-actions{display:grid;gap:5px;justify-items:start;margin-top:8px}
-.public-report .page-heading{margin-top:13px;margin-bottom:18px;overflow-wrap:anywhere}
-.public-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:12px;margin:0 0 14px;padding:14px}
-.public-facts dt,.public-result-table th,.public-table-controls{color:var(--muted);font-size:12px}
-.public-facts dd{margin:2px 0 0;font-variant-numeric:tabular-nums}
-.public-result-table{margin:12px 0;padding:14px}
-.public-table-scroll{overflow-x:auto;margin-top:9px}
-.public-result-table table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
-.public-result-table th,.public-result-table td{padding:7px;border-bottom:1px solid var(--border);white-space:nowrap}
-.public-table-controls{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px}
 .auth-page{align-content:center;gap:8px}
 @media(max-width:540px){.video-panel form{grid-template-columns:minmax(0,1fr)}.video-panel .primary{justify-content:center}}

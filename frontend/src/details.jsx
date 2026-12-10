@@ -83,7 +83,7 @@ export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,finger
   </aside>;
 }
 
-export function Transport({audio,path,playback:p,duration,chord,t,hasNotes,scrub,audioExpired}) {
+export function Transport({audio,path,playback:p,duration,chord,t,hasNotes,scrub,hasAudio}) {
   const scrubber = useRef(null), dragging = useRef(null);
   useLayoutEffect(() => p.subscribePosition(point => {
     if (dragging.current === null) scrubber.current.value = point;
@@ -94,8 +94,8 @@ export function Transport({audio,path,playback:p,duration,chord,t,hasNotes,scrub
     e.currentTarget.value = p.getPosition();
   }
   return <div className="transport">
-    <audio ref={audio} src={audioExpired ? undefined : '/api/v1'+path+'/audio'} preload="metadata" onLoadedMetadata={p.applySeek} onSeeked={p.finishSeek}/>
-    <div className="transport-play"><button className="play-button" aria-label={p.playing?t('暂停','Pause'):t('播放','Play')} onClick={p.toggle} disabled={audioExpired && !hasNotes}>{p.playing?<Pause size={19}/>:<Play size={19}/>}</button>
+    {hasAudio && <audio ref={audio} src={'/api/v1'+path+'/audio'} preload="metadata" onLoadedMetadata={p.applySeek} onSeeked={p.finishSeek}/>}
+    <div className="transport-play"><button className="play-button" aria-label={p.playing?t('暂停','Pause'):t('播放','Play')} onClick={p.toggle} disabled={!p.playing && !p.canPlay}>{p.playing?<Pause size={19}/>:<Play size={19}/>}</button>
       <span className="timecode">{stamp(p.time,2)} <span>/ {stamp(duration,2)}</span></span>
       <button className={'icon-button'+(p.loop?' on':'')} aria-label={t('循环播放','Loop playback')} aria-pressed={!!p.loop}
         onClick={()=>p.setLoop(p.loop?null:chord?[chord.start,chord.end]:[0,duration])}><Repeat2 size={18}/></button></div>
@@ -109,7 +109,7 @@ export function Transport({audio,path,playback:p,duration,chord,t,hasNotes,scrub
       onPointerCancel={cancelScrub} onLostPointerCapture={cancelScrub}
       onChange={e=>{if(dragging.current===null)scrub(+e.currentTarget.value);}}/>
     <div className="transport-right">
-      <label className="audio-source"><Headphones size={16}/><select aria-label={t('试听来源','Playback source')} value={p.source} onChange={e=>p.changeSource(e.target.value)}><option value="audio" disabled={audioExpired}>{t('原曲','Audio')}</option><option value="midi" disabled={!hasNotes}>MIDI</option></select></label>
+      <label className="audio-source"><Headphones size={16}/><select aria-label={t('试听来源','Playback source')} value={p.source} onChange={e=>p.changeSource(e.target.value)}><option value="audio" disabled={!hasAudio}>{t('原曲','Audio')}</option><option value="midi" disabled={!hasNotes}>MIDI</option></select></label>
       <label className="volume"><Volume2 size={17}/><input type="range" min="0" max="1" step=".01" value={p.volume} aria-label={t('音量','Volume')} onChange={e=>p.setVolume(+e.target.value)}/></label>
       <select aria-label={t('播放速度','Playback speed')} value={p.rate} onChange={e=>p.setRate(+e.target.value)}>{[.5,.75,1,1.25,1.5,2].map(v=><option key={v} value={v}>{v}×</option>)}</select>
     </div>

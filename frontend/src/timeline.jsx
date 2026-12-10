@@ -105,21 +105,22 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
     const trackBg = '#25263a';
     line(ctx, -1, 68, 196, trackBg);
     ctx.fillStyle = '#35314e'; ctx.fillRect(0, 131, width, 1);
-    const peak = wave.peaks;
-    const step = wave.step;
-    const first = Math.max(0, Math.floor(start / step));
-    const last = Math.min(peak.length, Math.ceil((start + span) / step));
-    const max = Math.max(1, (last - first) / chartWidth);
-    ctx.strokeStyle = '#a89af5'; ctx.beginPath();
-    for (let i = first; i < last; i += max) {
-      const index = Math.floor(i), offset = Math.min(last, Math.max(index + 1, Math.ceil(i + max)));
-      let low = 0, high = 0;
-      for (let j = index; j < offset; j++) {low = Math.min(low, peak[j][0]); high = Math.max(high, peak[j][1]);}
-      const x = convert(index * step);
-      ctx.moveTo(x, 131 - high * 54);
-      ctx.lineTo(x, 131 - low * 54);
+    if (wave) {
+      const {peaks, step} = wave;
+      const first = Math.max(0, Math.floor(start / step));
+      const last = Math.min(peaks.length, Math.ceil((start + span) / step));
+      const max = Math.max(1, (last - first) / chartWidth);
+      ctx.strokeStyle = '#a89af5'; ctx.beginPath();
+      for (let i = first; i < last; i += max) {
+        const index = Math.floor(i), offset = Math.min(last, Math.max(index + 1, Math.ceil(i + max)));
+        let low = 0, high = 0;
+        for (let j = index; j < offset; j++) {low = Math.min(low, peaks[j][0]); high = Math.max(high, peaks[j][1]);}
+        const x = convert(index * step);
+        ctx.moveTo(x, 131 - high * 54);
+        ctx.lineTo(x, 131 - low * 54);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
     let chordIndex = 0;
     for (const chord of chords) {
       const idx = chordIndex++;
@@ -171,7 +172,8 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
     ctx.fillRect(0, 0, KEYBOARD_WIDTH - 1, h);
     ctx.fillStyle = '#a3a4b9';
     ctx.font = '10px system-ui';
-    for (const [label, y] of [[t('时间','Time'),17],[t('和弦','Chord'),52],[t('波形','Wave'),130],[t('调性','Key'),215],[t('段落','Part'),239]]) {
+    for (const [label, y] of [[t('时间','Time'),17],[t('和弦','Chord'),52],[wave ? t('波形','Wave') : t('节拍','Beats'),130],
+      [t('调性','Key'),215],[t('段落','Part'),239]]) {
       ctx.fillText(label, 6, y);
     }
   }, [width, start, span, currentChord, wave, chords, keys, sections, beats, selected, loop, draft, pref, t]);
@@ -240,7 +242,8 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
     gesture.current = null;
     setDraft(null);
   }
-  return <div className="timeline-surface"><canvas ref={ref} className="timeline-canvas" height={h} aria-label={t('波形与和弦时间轴','Waveform and chord timeline')}
+  return <div className="timeline-surface"><canvas ref={ref} className="timeline-canvas" height={h}
+    aria-label={wave ? t('波形与和弦时间轴','Waveform and chord timeline') : t('节拍与和弦时间轴','Beat and chord timeline')}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp}
     onPointerCancel={() => {gesture.current = null; chordClick.current = null; setDraft(null);}} onPointerLeave={() => onHover(null)}
     onClick={() => {
@@ -309,6 +312,7 @@ export function PianoRoll({start, span, subscribePosition, notes, selection, onS
         const n = notes.find(n => n.pitch === p.pitch && n.start <= p.time && n.end >= p.time);
         if (!n) {seek(p.time); return;}
         onSelect(n.index);
+        if (!onUpdate) {seek(n.start); return;}
         gesture.current = {note: n, at: p, resize: n.end - p.time < 8 * span / rollWidth};
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -330,7 +334,7 @@ export function PianoRoll({start, span, subscribePosition, notes, selection, onS
         gesture.current = null; setScratch(null);
       }}
       onPointerCancel={() => {gesture.current = null; setScratch(null);}}
-      onDoubleClick={e => {const p = position(e); if (!notes.some(n => n.pitch === p.pitch && n.start <= p.time && n.end >= p.time)) onAdd(p.time, p.pitch);}}
+      onDoubleClick={onAdd && (e => {const p = position(e); if (!notes.some(n => n.pitch === p.pitch && n.start <= p.time && n.end >= p.time)) onAdd(p.time, p.pitch);})}
     /><Playhead {...{start, span, width, subscribePosition}}/></div>
     <div className="piano-scale">
       <label>{t('音高范围','Pitch range')}<input aria-label={t('音高范围','Pitch range')} type="range" min="0" max={128 - count} value={low} onChange={e => setLow(+e.target.value)}/></label>

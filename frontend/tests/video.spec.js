@@ -33,7 +33,7 @@ test('imports a real public video and shares its completed analysis', async ({pa
     const record=recent.locator('li').filter({has:guest.locator('a[href="#public/'+report.id+'"]')});
     await expect(record.getByRole('link', {name:'打开视频来源'})).toHaveAttribute('href', report.video_source.url);
     await record.getByRole('link',{name:/查看识别结果/}).click();
-    await expect(guest.getByRole('heading',{name:'和弦进行'})).toBeVisible();
+    await expect(guest.getByLabel('节拍与和弦时间轴')).toBeVisible();
     expect((await guest.request.get(new URL(analysisPath + '/audio', page.url()).href)).status()).toBe(401);
     await page.getByRole('button', {name:'从最近识别移除'}).click();
     await expect(page.getByRole('button', {name:'公开识别结果'})).toBeVisible();

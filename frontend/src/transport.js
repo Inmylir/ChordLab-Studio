@@ -1,9 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 
-export function useTransport(audio, duration, notes, speed, report) {
+export function useTransport(audio, duration, notes, speed, report, hasAudio) {
   const [time, setTime] = useState(0), [playing, setPlaying] = useState(false);
-  const [source, setSource] = useState('audio'), [rate, setRate] = useState(speed);
+  const [sourcePreference, setSource] = useState('audio'), [rate, setRate] = useState(speed);
   const [volume, setVolume] = useState(.8), [loop, setLoop] = useState(null);
+  const source = hasAudio ? sourcePreference : 'midi';
+  const canPlay = duration > 0 && (source === 'audio' ? hasAudio : notes.length > 0);
   const anchor = useRef({time: 0, now: 0}), engine = useRef(null), master = useRef(null);
   const position = useRef(0), voices = useRef(new Map()), list = useRef(notes);
   const pendingSeek = useRef(null);
@@ -50,6 +52,7 @@ export function useTransport(audio, duration, notes, speed, report) {
   }
   async function toggle() {
     if (playing) {audio.current?.pause(); setTime(position.current); setPlaying(false); return;}
+    if (!canPlay) return;
     if (position.current >= duration - .02) seek(loop?.[0] || 0);
     try {
       if (source === 'audio') {
@@ -101,8 +104,8 @@ export function useTransport(audio, duration, notes, speed, report) {
         seek(loop[0]); point = loop[0];
         if (source === 'audio' && audio.current.paused) audio.current.play().catch(report);
       }
-      if (point >= duration && physical >= duration || source === 'audio' && audio.current.ended) {
-        audio.current.pause(); seek(duration); setPlaying(false); return;
+      if (point >= duration && physical >= duration || source === 'audio' && audio.current?.ended) {
+        audio.current?.pause(); seek(duration); setPlaying(false); return;
       }
       if (source === 'midi' && engine.current) {
         const live = new Set();
@@ -138,7 +141,7 @@ export function useTransport(audio, duration, notes, speed, report) {
     return () => {cancelAnimationFrame(token); silence();};
   }, [playing, rate, source, loop, duration]);
   useEffect(() => () => {silence(); engine.current?.close();}, []);
-  return {time, playing, source, rate, volume, loop, setLoop, setRate, setVolume, seek, toggle, applySeek, finishSeek,
+  return {time, playing, source, canPlay, rate, volume, loop, setLoop, setRate, setVolume, seek, toggle, applySeek, finishSeek,
     getPosition, subscribePosition,
     changeSource: value => {
       audio.current?.pause(); setTime(position.current); setPlaying(false); setSource(value); silence();
