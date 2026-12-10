@@ -252,7 +252,10 @@ function App() {
 
   return <div className={'shell' + (jobId && user ? ' has-workspace' : '')}>
     <header className="app-header">
-      <a href="#home" className="brand" aria-label="ChordLab Studio"><span className="brand-mark"><AudioLines size={23} strokeWidth={2.6}/></span><span>ChordLab <strong>Studio</strong></span></a>
+      <a href="#home" className="brand">
+        <span className="brand-mark" aria-hidden="true"><AudioLines size={23} strokeWidth={2.6}/></span>
+        <span className="brand-copy"><span>ChordLab <strong>Studio</strong></span><span className="brand-author">{t('作者','By')} Inmylir</span></span>
+      </a>
       <nav className="primary-nav" aria-label={t('主导航', 'Main navigation')}>
         <a className={!historyPage && !settingsPage ? 'active' : ''} href="#home"><LayoutGrid size={16}/>{t('工作台','Studio')}</a>
         <a className={historyPage ? 'active' : ''} href="#history"><History size={16}/>{t('历史记录','History')}</a>

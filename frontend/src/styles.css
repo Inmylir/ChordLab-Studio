@@ -25,6 +25,8 @@ input[type=range]{min-width:0;cursor:pointer}
 .brand{display:flex;gap:11px;align-items:center;white-space:nowrap;font-size:17px;font-weight:700;letter-spacing:-.4px}
 .brand strong{color:#b8a8fb;font-weight:640}
 .brand-mark{height:35px;width:35px;display:grid;place-items:center;border-radius:8px;color:#ded5ff;background:#342758;border:1px solid #5c478e}
+.brand-copy{display:grid;gap:3px;line-height:1.15}
+.brand-author{color:var(--muted);font-size:11px;font-weight:500;letter-spacing:0}
 .primary-nav{display:flex;gap:25px;height:100%}
 .primary-nav a{position:relative;display:flex;align-items:center;gap:8px;color:#a3a2b5;font-size:13px;padding:0 3px;white-space:nowrap}
 .primary-nav a.active{color:#ddd2ff}
