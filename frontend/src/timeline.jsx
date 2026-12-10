@@ -243,10 +243,10 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
   return <div className="timeline-surface"><canvas ref={ref} className="timeline-canvas" height={h} aria-label={t('波形与和弦时间轴','Waveform and chord timeline')}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp}
     onPointerCancel={() => {gesture.current = null; chordClick.current = null; setDraft(null);}} onPointerLeave={() => onHover(null)}
-    onClick={e => {
+    onClick={() => {
       const click = chordClick.current;
       chordClick.current = null;
-      if (click && e.detail <= 1) onPreview?.(click.symbol);
+      if (click) onPreview?.(click.symbol);
     }}
     onDoubleClick={e => {const p = position(e); const idx = p.y < 68 && chordAt(p.time); if (idx !== false && idx >= 0) onLoop([chords[idx].start, chords[idx].end]);}}
     onWheel={e => {if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) pan((e.deltaX || e.deltaY) / width * span);}}/>
