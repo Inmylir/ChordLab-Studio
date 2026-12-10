@@ -1,12 +1,13 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Download, FileAudio, Grid2X2, Headphones, Keyboard,
         Layers3, LoaderCircle, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Scissors, Target, Trash2,
-        Volume2, Waves, ZoomIn, ZoomOut} from 'lucide-react';
+        Volume2, VolumeX, Waves, ZoomIn, ZoomOut} from 'lucide-react';
 import {api, download} from './api';
 import {Timeline, PianoRoll, stamp, spelling, chordColor} from './timeline';
 import {useTransport} from './transport';
 import {Toolbar, useEditor} from './editor';
 import {ChordPanel, ExportBar, NoteForm, Transport} from './details';
+import {useFingering} from './fingering';
 
 const active = ['queued','running'];
 const emptyWave = {peaks:[],step:1};
@@ -20,6 +21,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
   const [chordSelection,setChord]=useState(null), [noteSelection,setNote]=useState(null);
   const [view,setView]=useState('edited'), [other,setOther]=useState([]), [hover,setHover]=useState(null);
   const [zoom,setZoom]=useState(1), [viewStart,setStart]=useState(0), [follow,setFollow]=useState(true);
+  const [timelineAudition,setTimelineAudition]=useState(()=>localStorage.getItem('chordlab-timeline-audition')==='on');
   const [track,setTrack]=useState('all'), [snapMode,setSnap]=useState('off'), [rowSize,setRowSize]=useState(12);
   const [stemMode,setStemMode]=useState('all');
   const [exporting,setExporting]=useState(false), [shortcuts,setShortcuts]=useState(false);
@@ -76,6 +78,8 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
   const currentChord=chords.findIndex(c=>positionOf(time,c));
   const index=playing ? currentChord : chordSelection ?? currentChord;
   const chord=chords[index], note=noteEd.items[noteSelection];
+  const fingering=useFingering(chord?.chord,playback.volume);
+  useEffect(() => {localStorage.setItem('chordlab-timeline-audition',timelineAudition?'on':'off');},[timelineAudition]);
   function pan(value) {setStart(clamp(value,0,Math.max(0,duration-span)));}
   function magnify(factor) {
     const next=clamp(zoom*factor,1,Math.max(1,Math.min(512,duration/1.5))), width=duration/next;
@@ -215,13 +219,16 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
       </aside>
       <section className="center-desk">
         <section className="panel timeline-panel"><div className="strip"><h2><Waves size={16}/>{t('音频时间轴','Audio timeline')}</h2>
-          <div className="inline-wrap"><select value={view} aria-label={t('和弦来源','Chord source')} onChange={e=>viewChange(e.target.value)}>
+          <div className="inline-wrap timeline-tools"><button type="button" className={'icon-button timeline-audition'+(timelineAudition?' on':'')}
+            aria-pressed={timelineAudition} onClick={()=>setTimelineAudition(value=>!value)}>
+            {timelineAudition?<Volume2 size={16} aria-hidden="true"/>:<VolumeX size={16} aria-hidden="true"/>}{t('色块试听','Chord preview')}
+          </button><select value={view} aria-label={t('和弦来源','Chord source')} onChange={e=>viewChange(e.target.value)}>
             <option value="edited">{t('编辑视图','Editable')}</option><option value="optimized">{t('优化结果','Optimized')}</option><option value="raw">{t('原始识别','Raw analysis')}</option></select>
             <button className="icon-button" aria-label={t('缩小时间轴','Zoom out timeline')} onClick={()=>magnify(1/1.7)}><ZoomOut size={17}/></button>
             <button className="icon-button" aria-label={t('放大时间轴','Zoom in timeline')} onClick={()=>magnify(1.7)}><ZoomIn size={17}/></button>
             <button className={'icon-button'+(follow?' on':'')} aria-label={t('跟随播放','Follow playhead')} aria-pressed={follow} onClick={()=>setFollow(!follow)}><Target size={17}/></button></div></div>
           <Timeline start={viewStart} span={span} {...{currentChord,subscribePosition,wave,chords,beats,loop,t}} keys={job.keys} sections={job.structure}
-            selected={index} seek={p=>{seek(p);setChord(null);}} onChord={selectChord}
+            selected={index} seek={p=>{seek(p);setChord(null);}} onChord={selectChord} onPreview={timelineAudition?fingering.playChord:undefined}
             onBoundary={(idx,edge,value)=>changeChord(idx,{[edge]:rounded(clamp(value,0,duration))})} onLoop={playback.setLoop}
             onHover={setHover} edit={view==='edited'} pref={enharmonic} pan={delta=>pan(viewStart+delta)}/>
           <div className="scrollbar">
@@ -244,7 +251,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
             apply={fields=>changeNote(noteSelection,fields)} remove={()=>{noteEd.change(noteEd.items.filter((_,i)=>i!==noteSelection));setNote(null);}}/>}
         </section>
       </section>
-      <ChordPanel key={view} {...{chord,chords,index,view,t,enharmonic,duration,merge,insert}} volume={playback.volume} editor={chordEd} change={fields=>changeChord(index,fields)}
+      <ChordPanel key={view} {...{chord,chords,index,view,t,enharmonic,duration,fingering,merge,insert}} editor={chordEd} change={fields=>changeChord(index,fields)}
         select={selectChord} split={()=>split()} clear={()=>setChord(null)}
         remove={()=>{changeChords(chords.filter((_,i)=>i!==index));setChord(null);}}/>
     </div>

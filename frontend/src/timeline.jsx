@@ -65,10 +65,11 @@ function Playhead({start, span, width, subscribePosition}) {
   return <span className="playhead" ref={bar} aria-hidden="true" hidden/>;
 }
 
-export function Timeline({start, span, currentChord, subscribePosition, wave, chords, keys, sections, beats, selected, loop, seek, onChord,
+export function Timeline({start, span, currentChord, subscribePosition, wave, chords, keys, sections, beats, selected, loop, seek, onChord, onPreview,
                           onBoundary, onLoop, onHover, edit, pref, t, pan}) {
   const [ref, width] = useCanvas();
   const gesture = useRef(null);
+  const chordClick = useRef(null);
   const [draft, setDraft] = useState(null);
   const h = 250;
   const chartWidth = Math.max(1, width - KEYBOARD_WIDTH);
@@ -182,6 +183,7 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
   }
   function pointerDown(e) {
     const p = position(e);
+    chordClick.current = null;
     if (e.shiftKey && p.y >= 69 && p.y < 196) {
       gesture.current = {loop: true, start: p.time};
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -191,6 +193,9 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
       const idx = chordAt(p.time);
       if (idx >= 0) {
         const c = chords[idx];
+        if (onPreview && e.button === 0 && p.x >= KEYBOARD_WIDTH && p.y >= 32 && p.y < 62) {
+          chordClick.current = {symbol: c.chord, x: e.clientX, y: e.clientY};
+        }
         const edge = Math.abs(convert(c.end) - p.x) <= 8 ? 'end' : Math.abs(convert(c.start) - p.x) <= 8 ? 'start' : null;
         if (edit && edge && c.end - c.start > .04) {
           gesture.current = {idx, edge, original: c[edge], time: c[edge]};
@@ -204,6 +209,8 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
   }
   function pointerMove(e) {
     const p = position(e);
+    const click = chordClick.current;
+    if (click && Math.hypot(e.clientX - click.x, e.clientY - click.y) > 5) chordClick.current = null;
     const g = gesture.current;
     if (g?.loop) return onLoop([Math.min(g.start, p.time), Math.max(g.start, p.time)]);
     if (g) {
@@ -226,13 +233,21 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
   }
   function pointerUp() {
     const g = gesture.current;
-    if (g && !g.loop && Math.abs(g.time - g.original) > .005) onBoundary(g.idx, g.edge, g.time);
+    if (g && !g.loop && Math.abs(g.time - g.original) > .005) {
+      chordClick.current = null;
+      onBoundary(g.idx, g.edge, g.time);
+    }
     gesture.current = null;
     setDraft(null);
   }
   return <div className="timeline-surface"><canvas ref={ref} className="timeline-canvas" height={h} aria-label={t('波形与和弦时间轴','Waveform and chord timeline')}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp}
-    onPointerCancel={() => {gesture.current = null; setDraft(null);}} onPointerLeave={() => onHover(null)}
+    onPointerCancel={() => {gesture.current = null; chordClick.current = null; setDraft(null);}} onPointerLeave={() => onHover(null)}
+    onClick={e => {
+      const click = chordClick.current;
+      chordClick.current = null;
+      if (click && e.detail <= 1) onPreview?.(click.symbol);
+    }}
     onDoubleClick={e => {const p = position(e); const idx = p.y < 68 && chordAt(p.time); if (idx !== false && idx >= 0) onLoop([chords[idx].start, chords[idx].end]);}}
     onWheel={e => {if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) pan((e.deltaX || e.deltaY) / width * span);}}/>
     <Playhead {...{start, span, width, subscribePosition}}/>

@@ -130,10 +130,10 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   expect(usesGAsBass(await pitches(guitar))).toBe(true);
   const preview=page.getByRole('button',{name:'试听和弦'});
   const nativePosition=await page.locator('audio').evaluate(node=>node.currentTime);
-  const listen=async (diagram, harmonics) => {
+  const listen=async (diagram, harmonics, start=()=>preview.click()) => {
     const notes=await pitches(diagram);
     await page.evaluate(()=>{window.previewStarts=[];});
-    await preview.click();
+    await start();
     await expect.poll(()=>page.evaluate(()=>window.previewStarts.length)).toBe(notes.length*harmonics);
     const playing=await page.evaluate(async () => {
       const analyser=window.previewSignal;
@@ -169,6 +169,57 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   expect(await listen(piano,5)).toEqual(Array((await pitches(piano)).length).fill(0));
   expect(await page.locator('audio').evaluate(node=>({position:node.currentTime,paused:node.paused})))
     .toEqual({position:nativePosition,paused:true});
+  const timelineSwitch=page.getByRole('button',{name:'色块试听'});
+  await expect(timelineSwitch).toHaveAttribute('aria-pressed','false');
+  await page.getByRole('button',{name:'缩小时间轴'}).click();
+  const end=Number(await page.locator('.transport>input').getAttribute('max'));
+  const timelineX=async time=>timeline.evaluate((canvas, fraction)=>46+(canvas.clientWidth-46)*fraction,time/end);
+  const x=await timelineX((chords[target].start+chords[target].end)/2);
+  const hit=(y)=>info.project.use.hasTouch?timeline.tap({position:{x,y}}):timeline.click({position:{x,y}});
+  const starts=()=>page.evaluate(()=>window.previewStarts.length);
+  const movedToChord=()=>expect.poll(async()=>Math.abs(Number(await page.getByLabel('播放位置').inputValue())-chords[target].start)).toBeLessThan(.035);
+  await page.evaluate(()=>{window.previewStarts=[];});
+  await hit(105);
+  await hit(45);
+  await movedToChord();
+  expect(await starts()).toBe(0);
+
+  await timelineSwitch.click();
+  await expect(timelineSwitch).toHaveAttribute('aria-pressed','true');
+  await hit(105);
+  expect(await starts()).toBe(0);
+  const keys=await listen(piano,5,async()=>{
+    await page.getByLabel('跳到和弦').selectOption(String(target-1));
+    await hit(45);
+  });
+  expect(keys).toEqual(Array(keys.length).fill(0));
+  await movedToChord();
+  await page.getByLabel('指法乐器').selectOption('guitar');
+  await expect(voicing).toHaveValue('1');
+  const strings=await listen(guitar,6,()=>hit(45));
+  expect(strings[1]).toBeCloseTo(.024,5);
+  await movedToChord();
+  await expect(page.getByRole('button',{name:'播放',exact:true})).toBeVisible();
+
+  if (info.project.name==='Chromium desktop') {
+    await timeline.dblclick({position:{x,y:45}});
+    await expect(page.getByLabel('循环播放')).toHaveAttribute('aria-pressed','true');
+    await page.getByLabel('循环播放').click();
+    await timeline.scrollIntoViewIfNeeded();
+    const box=await timeline.boundingBox();
+    const edge=await timelineX(chords[target].end);
+    const endField=page.locator('.chord-form input[name=end]');
+    const beforeDrag=await endField.inputValue();
+    await page.evaluate(()=>{window.previewStarts=[];});
+    await page.mouse.move(box.x+edge-3,box.y+46);
+    await page.mouse.down();
+    await page.mouse.move(box.x+edge-16,box.y+46,{steps:4});
+    await page.mouse.up();
+    await expect(endField).not.toHaveValue(beforeDrag);
+    expect(await starts()).toBe(0);
+    await page.locator('.inspector').getByTitle('撤销').click();
+    await expect(endField).toHaveValue(beforeDrag);
+  }
   await page.locator('.inspector').getByRole('button',{name:'保存',exact:true}).click();
   await expect.poll(async()=>{
     const resp=await page.request.get('/api/v1/analysis/'+id+'/chords');
@@ -189,5 +240,9 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   expect((await transfer).suggestedFilename()).toMatch(/\.mid$/);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2)).toBe(true);
   await page.screenshot({path:info.outputPath('studio.png'),fullPage:true});
+  await page.reload();
+  await expect(timelineSwitch).toHaveAttribute('aria-pressed','true');
+  await timelineSwitch.click();
+  await expect(timelineSwitch).toHaveAttribute('aria-pressed','false');
   expect(errors).toEqual([]);
 });

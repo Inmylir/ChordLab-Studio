@@ -123,19 +123,35 @@ function Piano({shape: {low, right}, chord, t, pref}) {
   </svg>;
 }
 
-export function Fingering({chord, t, pref, volume}) {
-  const [instrument, setInstrument] = useState('guitar');
-  const [guitarChoice, setGuitarChoice] = useState(0), [pianoChoice, setPianoChoice] = useState('close');
-  const {tones, bass} = useMemo(() => chordPitches(chord?.chord || 'N'), [chord?.chord]);
-  const guitar = useMemo(() => instrument === 'guitar' && bass >= 0 ? guitarShapes(tones, bass) : [], [instrument, tones, bass]);
-  const {play, failed} = useChordPreview(volume);
+function chordVoicing(symbol, instrument, guitarChoice, pianoChoice) {
+  const {tones, bass} = chordPitches(symbol || 'N');
   if (bass < 0 || !tones.length) return null;
+  const guitar = instrument === 'guitar' ? guitarShapes(tones, bass) : [];
   const piano = pianoShapes(tones, bass);
   const guitarIndex = guitarChoice < guitar.length ? guitarChoice : 0;
   const pianoShape = piano.find(option => option.key === pianoChoice) || piano[0];
   const frets = guitar[guitarIndex]?.frets;
   const shape = instrument === 'piano' ? pianoShape : piano[0];
   const pitches = frets ? frets.flatMap((fret, string) => fret < 0 ? [] : [tuning[string] + fret]) : [shape.low, ...shape.right];
+  return {guitar, guitarIndex, frets, piano, pianoShape, pitches};
+}
+
+export function useFingering(symbol, volume) {
+  const [instrument, setInstrument] = useState('guitar');
+  const [guitarChoice, setGuitarChoice] = useState(0), [pianoChoice, setPianoChoice] = useState('close');
+  const {play, failed} = useChordPreview(volume);
+  const voicing = useMemo(() => chordVoicing(symbol, instrument, guitarChoice, pianoChoice), [symbol, instrument, guitarChoice, pianoChoice]);
+  function playChord(target) {
+    const selected = target === symbol ? voicing : chordVoicing(target, instrument, guitarChoice, pianoChoice);
+    if (selected) play(selected.pitches, instrument);
+  }
+  return {instrument, setInstrument, setGuitarChoice, setPianoChoice, voicing, playChord, failed};
+}
+
+export function Fingering({chord, t, pref, fingering}) {
+  const {instrument, setInstrument, setGuitarChoice, setPianoChoice, voicing, playChord, failed} = fingering;
+  if (!voicing) return null;
+  const {guitar, guitarIndex, frets, piano, pianoShape} = voicing;
   const pianoLabels = {close: t('紧凑排列','Close voicing'), spread: t('展开排列','Open voicing'), high: t('右手高八度','Right hand up an octave')};
   return <section className="fingering">
     <label>{t('和弦指法','Chord fingering')}<select aria-label={t('指法乐器','Fingering instrument')} value={instrument} onChange={e=>setInstrument(e.target.value)}>
@@ -154,7 +170,7 @@ export function Fingering({chord, t, pref, volume}) {
     {(instrument === 'piano' || frets) && <p>{instrument === 'piano'
       ? t('L 左手 · R 右手 · 金色为低音','L left hand · R right hand · Gold bass')
       : t('标准调弦 · ○ 空弦 · × 闷弦 · 金色为低音','Standard tuning · ○ Open · × Mute · Gold bass')}</p>}
-    <button className="secondary chord-preview" type="button" onClick={() => play(pitches, instrument)}>
+    <button className="secondary chord-preview" type="button" onClick={() => playChord(chord.chord)}>
       <Volume2 size={16} aria-hidden="true"/>{t('试听和弦','Preview chord')}
     </button>
     {failed && <p className="preview-error" role="status">{t('无法启动和弦试听。','Could not start chord preview.')}</p>}

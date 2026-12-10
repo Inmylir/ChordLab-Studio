@@ -135,6 +135,8 @@ input[type=range]{min-width:0;cursor:pointer}
 .center-desk{min-width:0;display:grid;gap:9px}
 .strip,.scrollbar,.piano-scale,.help-strip{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px 9px}
 .strip h2{font-size:13px;white-space:nowrap}.strip select,.transport select{min-height:29px;font-size:12px;padding:3px 5px}
+.timeline-tools{justify-content:flex-end}
+.timeline-audition{gap:4px;white-space:nowrap;font-size:11px}
 .timeline-panel,.piano-panel{overflow:hidden}
 .timeline-surface,.piano-surface{position:relative}
 .playhead{position:absolute;left:0;top:0;bottom:0;width:1px;background:#f0eaff;pointer-events:none;will-change:transform}
