@@ -1,4 +1,6 @@
 import React, {useMemo, useState} from 'react';
+import {Volume2} from 'lucide-react';
+import {useChordPreview} from './chord-audio';
 import {spelling} from './timeline';
 
 const pitchNames = 'C C# D D# E F F# G G# A A# B'.split(' ');
@@ -121,15 +123,19 @@ function Piano({shape: {low, right}, chord, t, pref}) {
   </svg>;
 }
 
-export function Fingering({chord, t, pref}) {
+export function Fingering({chord, t, pref, volume}) {
   const [instrument, setInstrument] = useState('guitar');
   const [guitarChoice, setGuitarChoice] = useState(0), [pianoChoice, setPianoChoice] = useState('close');
   const {tones, bass} = useMemo(() => chordPitches(chord?.chord || 'N'), [chord?.chord]);
   const guitar = useMemo(() => instrument === 'guitar' && bass >= 0 ? guitarShapes(tones, bass) : [], [instrument, tones, bass]);
+  const {play, failed} = useChordPreview(volume);
   if (bass < 0 || !tones.length) return null;
-  const piano = instrument === 'piano' ? pianoShapes(tones, bass) : [];
+  const piano = pianoShapes(tones, bass);
   const guitarIndex = guitarChoice < guitar.length ? guitarChoice : 0;
   const pianoShape = piano.find(option => option.key === pianoChoice) || piano[0];
+  const frets = guitar[guitarIndex]?.frets;
+  const shape = instrument === 'piano' ? pianoShape : piano[0];
+  const pitches = frets ? frets.flatMap((fret, string) => fret < 0 ? [] : [tuning[string] + fret]) : [shape.low, ...shape.right];
   const pianoLabels = {close: t('紧凑排列','Close voicing'), spread: t('展开排列','Open voicing'), high: t('右手高八度','Right hand up an octave')};
   return <section className="fingering">
     <label>{t('和弦指法','Chord fingering')}<select aria-label={t('指法乐器','Fingering instrument')} value={instrument} onChange={e=>setInstrument(e.target.value)}>
@@ -143,10 +149,14 @@ export function Fingering({chord, t, pref}) {
         {`${index + 1}. ${option.position ? t(`第 ${option.position} 品起`, `Fret ${option.position}+`) : t('仅空弦','Open strings')}${option.open && option.position ? t(' · 含空弦',' · Open strings') : ''}`}
       </option>)}
     </select></label>}
-    {pianoShape ? <Piano shape={pianoShape} {...{chord,t,pref}}/> : guitar.length ? <Guitar shape={guitar[guitarIndex].frets} {...{chord,t,pref}}/> :
-      <p>{t('这个和弦暂无完整的四指按法。可切到钢琴查看构成音。','No complete four-finger shape found. Switch to piano to view its notes.')}</p>}
-    {(pianoShape || guitar.length > 0) && <p>{instrument === 'piano'
+    {instrument === 'piano' ? <Piano shape={pianoShape} {...{chord,t,pref}}/> : frets ? <Guitar shape={frets} {...{chord,t,pref}}/> :
+      <p>{t('暂无完整的四指按法。吉他试听使用和弦构成音。','No complete four-finger shape found. Guitar preview uses the chord tones.')}</p>}
+    {(instrument === 'piano' || frets) && <p>{instrument === 'piano'
       ? t('L 左手 · R 右手 · 金色为低音','L left hand · R right hand · Gold bass')
       : t('标准调弦 · ○ 空弦 · × 闷弦 · 金色为低音','Standard tuning · ○ Open · × Mute · Gold bass')}</p>}
+    <button className="secondary chord-preview" type="button" onClick={() => play(pitches, instrument)}>
+      <Volume2 size={16} aria-hidden="true"/>{t('试听和弦','Preview chord')}
+    </button>
+    {failed && <p className="preview-error" role="status">{t('无法启动和弦试听。','Could not start chord preview.')}</p>}
   </section>;
 }

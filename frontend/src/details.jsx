@@ -41,7 +41,7 @@ export function NoteForm({note,t,duration,apply,remove}) {
   </form>;
 }
 
-export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,editor,select,change,insert,split,merge,remove,clear}) {
+export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,volume,editor,select,change,insert,split,merge,remove,clear}) {
   const editable=view==='edited';
   const describe=(value)=>spelling(value,enharmonic);
   const theory={
@@ -56,7 +56,7 @@ export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,editor
         <div><dt>{t('分数','Score')}</dt><dd title={t('未经概率校准的识别分数','Uncalibrated recognition score')}>{chord.confidence==null?'—':chord.confidence.toFixed(2)}</dd></div>
       </dl>
       <div className="pitch-tags">{chord.notes?.map(n=><span key={n}>{describe(n)}</span>)}</div>
-      <Fingering chord={chord} t={t} pref={enharmonic}/>
+      <Fingering chord={chord} t={t} pref={enharmonic} volume={volume}/>
       {chord.theory?.length>0&&<div className="theory-items">{chord.theory.map(item=><span key={item.type}>{theory[item.type]}</span>)}</div>}
       {chord.alternatives?.length>0&&<div className="candidates"><h3>{t('候选和弦','Alternatives')}</h3>
         {chord.alternatives.map(a=><button type="button" className="candidate" key={a.chord} disabled={!editable} onClick={()=>change({chord:a.chord})}><span>{describe(a.chord)}</span><span>{a.score.toFixed(2)}</span></button>)}</div>}

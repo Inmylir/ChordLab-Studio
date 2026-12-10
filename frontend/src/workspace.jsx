@@ -244,7 +244,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
             apply={fields=>changeNote(noteSelection,fields)} remove={()=>{noteEd.change(noteEd.items.filter((_,i)=>i!==noteSelection));setNote(null);}}/>}
         </section>
       </section>
-      <ChordPanel key={view} {...{chord,chords,index,view,t,enharmonic,duration,merge,insert}} editor={chordEd} change={fields=>changeChord(index,fields)}
+      <ChordPanel key={view} {...{chord,chords,index,view,t,enharmonic,duration,merge,insert}} volume={playback.volume} editor={chordEd} change={fields=>changeChord(index,fields)}
         select={selectChord} split={()=>split()} clear={()=>setChord(null)}
         remove={()=>{changeChords(chords.filter((_,i)=>i!==index));setChord(null);}}/>
     </div>

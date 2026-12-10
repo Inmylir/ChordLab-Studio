@@ -6,6 +6,30 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   const sample=process.env.CHORDLAB_E2E_AUDIO;
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
+  await page.addInitScript(() => {
+    const Context=window.AudioContext || window.webkitAudioContext;
+    const create=Context.prototype.createOscillator;
+    const connect=AudioNode.prototype.connect;
+    window.previewStarts=[];
+    Context.prototype.createOscillator=function () {
+      const oscillator=create.call(this);
+      const start=oscillator.start.bind(oscillator);
+      oscillator.start=at=>{
+        start(at);
+        window.previewStarts.push({hz:oscillator.frequency.value,at});
+      };
+      return oscillator;
+    };
+    AudioNode.prototype.connect=function (node,...ports) {
+      if (node===this.context.destination) {
+        window.previewSignal=this.context.createAnalyser();
+        connect.call(this,window.previewSignal);
+        connect.call(window.previewSignal,node,...ports);
+        return node;
+      }
+      return connect.call(this,node,...ports);
+    };
+  });
   await page.goto('/');
   await expect(page.getByLabel('密码')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'分析一首音乐'})).toBeVisible();
@@ -104,6 +128,33 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   const pitches=diagram=>diagram.locator('[data-pitch]').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.pitch)));
   const usesGAsBass=notes=>Math.min(...notes)%12===7 && [0,3,7,10].every(pc=>notes.some(note=>note%12===pc));
   expect(usesGAsBass(await pitches(guitar))).toBe(true);
+  const preview=page.getByRole('button',{name:'试听和弦'});
+  const nativePosition=await page.locator('audio').evaluate(node=>node.currentTime);
+  const listen=async (diagram, harmonics) => {
+    const notes=await pitches(diagram);
+    await page.evaluate(()=>{window.previewStarts=[];});
+    await preview.click();
+    await expect.poll(()=>page.evaluate(()=>window.previewStarts.length)).toBe(notes.length*harmonics);
+    const playing=await page.evaluate(async () => {
+      const analyser=window.previewSignal;
+      const samples=new Float32Array(analyser.fftSize);
+      const deadline=performance.now()+700;
+      do {
+        analyser.getFloatTimeDomainData(samples);
+        if (samples.some(value=>Math.abs(value)>.01)) return true;
+        await new Promise(requestAnimationFrame);
+      } while (performance.now()<deadline);
+      return false;
+    });
+    expect(playing).toBe(true);
+    const oscillators=await page.evaluate(()=>window.previewStarts);
+    const fundamentals=oscillators.filter((_,i)=>i%harmonics===0);
+    expect(fundamentals.map(note=>Math.round(69+12*Math.log2(note.hz/440))).sort((a,b)=>a-b)).toEqual(notes.sort((a,b)=>a-b));
+    return fundamentals.map(note=>note.at-fundamentals[0].at);
+  };
+  const strum=await listen(guitar,6);
+  expect(strum[1]).toBeCloseTo(.024,5);
+  expect(strum.at(-1)).toBeGreaterThan(strum[1]);
   await page.getByLabel('指法乐器').selectOption('piano');
   const piano=page.getByRole('img',{name:'Cm7/G 钢琴指法'});
   await expect(piano).toBeVisible();
@@ -115,6 +166,9 @@ test('records and edits chord and MIDI analysis from real audio', async ({page},
   expect(spread).not.toEqual(close);
   await voicing.selectOption('high');
   expect(usesGAsBass(await pitches(piano))).toBe(true);
+  expect(await listen(piano,5)).toEqual(Array((await pitches(piano)).length).fill(0));
+  expect(await page.locator('audio').evaluate(node=>({position:node.currentTime,paused:node.paused})))
+    .toEqual({position:nativePosition,paused:true});
   await page.locator('.inspector').getByRole('button',{name:'保存',exact:true}).click();
   await expect.poll(async()=>{
     const resp=await page.request.get('/api/v1/analysis/'+id+'/chords');
