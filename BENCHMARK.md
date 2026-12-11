@@ -164,3 +164,5 @@ REAPER 7.86 实际导入同一份 Type 1 文件，识别 1 个 MIDI 媒体项和
 ## 后端解码消融
 
 2026-12-09 在开发机上复测，沿用 ONNX 模型校验、单线程和 mir_eval 0.8.2。新增报告见 [后端准确率实验](docs/ACCURACY-DECODERS.md)。
+
+电子音乐七和弦增强在 24 段合成电子留出、150 段 GuitarSet 留出和两首 MIREX 混音上与标准融合成对比较。完整指标和复现方法见 [电子音乐七和弦识别](docs/ELECTRONIC-CHORDS.md)。

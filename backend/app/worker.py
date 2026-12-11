@@ -117,6 +117,7 @@ def process_job(job_id, token):
                 "classic": ("btc-large",),
                 "temporal": ("btc-large",),
                 "fusion": ("btc-large", "btc-cl-int8"),
+                "electronic": ("btc-large", "btc-cl-int8"),
                 "ensemble": ("btc-cl-int8", "chordnet-2e1d-int8"),
             }.get(variant, (variant,))
             ready = all(available(name) for name in required)
@@ -124,11 +125,12 @@ def process_job(job_id, token):
                 try:
                     chords, raw = predict(mono, duration, features.bass, options["smooth"], checkpoint,
                                           variant=variant, beats=beat_info["beats"], keys=key_segments,
-                                          harmonic=options["mode"] == "high")
+                                          harmonic=options["mode"] == "high", chroma=features.chroma)
                 finally:
                     load_model.cache_clear()
                 versions = {"classic": BTC_VERSION, "temporal": BTC_VERSION + "-temporal",
-                            "fusion": "btc-ismir19-btc-cl-int8-fusion"}
+                            "fusion": "btc-ismir19-btc-cl-int8-fusion",
+                            "electronic": "btc-ismir19-btc-cl-int8-electronic-v1"}
                 chord_model = versions.get(variant, "chordmini-" + variant)
             else:
                 chords, raw = recognize(features, duration, options["mode"], options["smooth"])

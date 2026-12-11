@@ -1,0 +1,45 @@
+import numpy as np
+import pytest
+
+from app import btc_onnx
+from app.chord_postprocess import SEVENTHS, refine_sevenths
+
+
+@pytest.mark.parametrize("quality", list(SEVENTHS))
+def test_seventh_requires_persistent_tone_and_preserves_core(quality):
+    core, intervals, extension = SEVENTHS[quality]
+    labels = ["C" if core == "maj" else "C:" + core, "C:" + quality, "D:sus4", "N"]
+    logits = np.full((48, len(labels)), -4., dtype=np.float32)
+    baseline = np.repeat([0, 0, 2], 16)
+    logits[np.arange(len(baseline)), baseline] = 2
+    logits[:32, 1] = 1.2
+    chroma = np.zeros((len(baseline), 12), dtype=np.float32)
+    chroma[:, intervals] = .4
+    chroma[4, extension] = .44
+    chroma[16:, extension] = .44
+
+    path = refine_sevenths(logits, labels, baseline, chroma, .093)
+    assert (path[:14] == 0).all()
+    assert (path[18:30] == 1).all()
+    assert (path[32:] == 2).all()
+    assert (logits[:32, 1] == np.float32(1.2)).all()
+
+
+def test_electronic_prediction_marks_inference_and_preserves_raw(monkeypatch):
+    labels = ["C", "C:maj7", "X", "N"]
+    logits = np.tile([2., 1.2, -4., -4.], (24, 1)).astype(np.float32)
+    monkeypatch.setattr(btc_onnx, "experimental_logits", lambda *args: (logits.copy(), labels))
+    duration = 24 * btc_onnx.FEATURE_STEP
+    chroma = np.zeros((140, 12), dtype=np.float32)
+    chroma[:, [0, 4, 7, 11]] = .5
+    bass = np.zeros_like(chroma)
+    bass[:, 4] = 1
+
+    optimized, raw = btc_onnx.predict(None, duration, bass=bass, variant="electronic", chroma=chroma)
+    assert raw[0]["chord"] == "C" and raw[0]["inferred_fields"] == []
+    assert optimized[0]["chord"] == "Cmaj7/E"
+    assert optimized[0]["inferred_fields"] == ["quality", "bass"]
+    assert optimized[0]["confidence_type"] == "uncalibrated_model_softmax"
+
+    unsmoothed, _ = btc_onnx.predict(None, duration, bass=bass, variant="electronic", chroma=chroma, smooth=False)
+    assert unsmoothed == raw

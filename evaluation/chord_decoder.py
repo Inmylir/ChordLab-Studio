@@ -1,4 +1,4 @@
-"""Compare triad evidence pooling without relabeling the full chord vocabulary."""
+"""Compare frame-level chord decoders on recordings and scored electronic arrangements."""
 
 import argparse
 from collections import defaultdict
@@ -19,15 +19,16 @@ from app.audio import decode
 from app.btc_onnx import (
     FEATURE_STEP, FRAME_COUNT, aligned_features, canonical_labels, compose_segments, experimental_logits, load_model, refine_bass,
 )
-from app.chord_postprocess import blend, overlap_logits, temporal_path
+from app.chord_postprocess import SEVENTHS, blend, overlap_logits, refine_sevenths, temporal_path
 from app.chord_symbols import FLATS, NAMES, QUALITIES, lab_label
-from app.chords import extract
+from app.chords import STEP, extract
 from app.theory import keys, rhythm
 from benchmark import aggregate, metrics, reference
+from electronic_chords import electronic
 from swd_chords import SOURCE_MD5, reference as swd_reference
 
 
-PROFILES = {"baseline": 0., "pool_035": .35, "pool_070": .70, "pool_100": 1., "pitch_vote": 0.}
+PROFILES = {"baseline": 0., "pool_035": .35, "pool_070": .70, "pool_100": 1., "pitch_vote": 0., "electronic": 0.}
 TONES_BY_QUALITY = {quality: tones for _, tones, quality in QUALITIES.values()}
 MIREX_TRACKS = {
     "electra_glider": ("51695f1499c998122c672d0a1a1bbdd40c0aa9c063e7057d42d4a065da00fe14",
@@ -89,7 +90,7 @@ def analyze(audio, duration, ref, profiles):
     secondary, other = experimental_logits(audio, True, False, lambda: None, "btc-cl-int8")
     matrix = blend(primary, canonical_labels(labels), secondary, canonical_labels(other))
     matrix = matrix[:int(np.ceil(duration / FEATURE_STEP))]
-    bonus = triad_evidence(matrix, labels)
+    bonus = triad_evidence(matrix, labels) if any(PROFILES[profile] for profile in profiles) else 0.
     probabilities = softmax(matrix, axis=1)
     if voted is not None:
         voted = blend(voted, canonical_labels(labels), secondary, canonical_labels(other))[:len(matrix)]
@@ -98,12 +99,44 @@ def analyze(audio, duration, ref, profiles):
         started = perf_counter()
         evidence = voted if profile == "pitch_vote" else matrix + PROFILES[profile] * bonus
         path = temporal_path(evidence, labels, FEATURE_STEP, beats, local_keys)
+        inferred_quality = None
+        if profile == "electronic":
+            frames = np.minimum(np.rint(np.arange(len(path)) * FEATURE_STEP / STEP).astype(int), len(features.chroma) - 1)
+            refined = refine_sevenths(matrix, labels, path, features.chroma[frames], FEATURE_STEP, beats, local_keys)
+            inferred_quality = refined != path
+            path = refined
         scores = softmax(voted, axis=1) if profile == "pitch_vote" else probabilities
-        predicted = refine_bass(compose_segments(path, scores, labels, FEATURE_STEP, duration, profile), features.bass)
-        intervals = [(row["start"], row["end"]) for row in predicted]
-        labels_out = [lab_label(row["chord"]) for row in predicted]
-        yield profile, {"duration": duration, "decoder_seconds": perf_counter() - started,
-                        "metrics": metrics(ref, (intervals, labels_out), duration)}
+        predicted = refine_bass(compose_segments(path, scores, labels, FEATURE_STEP, duration, profile,
+                                                 inferred_quality=inferred_quality), features.bass)
+        decoder_seconds = perf_counter() - started
+        prediction = ([(row["start"], row["end"]) for row in predicted], [lab_label(row["chord"]) for row in predicted])
+        scores = metrics(ref, prediction, duration)
+        scores.update(seventh_metrics(ref, prediction, duration))
+        yield profile, {"duration": duration, "decoder_seconds": decoder_seconds, "metrics": scores}
+
+
+def seventh_metrics(ref, prediction, duration):
+    def qualities(labels):
+        return np.array([label if label in {"X", "N"} else label.split("/")[0].partition(":")[2] or "maj"
+                         for label in labels])
+
+    p_intervals, p_labels = mir_eval.util.adjust_intervals(np.asarray(prediction[0]), prediction[1], 0, duration,
+                                                          start_label="N", end_label="N")
+    intervals, labels, estimated = mir_eval.util.merge_labeled_intervals(*ref, p_intervals, p_labels)
+    length = np.diff(intervals, axis=1).ravel()
+    truth, estimate = qualities(labels), qualities(estimated)
+    exact = (mir_eval.chord.root(labels, estimated) == 1) & (truth == estimate)
+    seventh_ref = np.isin(truth, list(SEVENTHS))
+    seventh_pred = np.isin(estimate, list(SEVENTHS))
+    triads = np.isin(truth, ("maj", "min", "dim"))
+    hits = float(length[exact & seventh_ref].sum())
+    result = {"seventh_precision": [hits, float(length[seventh_pred].sum())],
+              "seventh_recall": [hits, float(length[seventh_ref].sum())],
+              "triad_to_seventh": [float(length[triads & seventh_pred].sum()), float(length[triads].sum())]}
+    for kind in SEVENTHS:
+        mask = truth == kind
+        result["recall_" + kind] = [float(length[exact & mask].sum()), float(length[mask].sum())]
+    return result
 
 
 def guitarset(root, scratch, split):
@@ -158,7 +191,8 @@ def mirex(root, scratch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
-    parser.add_argument("--split", choices=("development", "held-out", "winterreise", "mirex"), required=True)
+    parser.add_argument("--split", choices=("development", "held-out", "winterreise", "mirex",
+                                            "electronic-dev", "electronic-held-out"), required=True)
     parser.add_argument("--profiles", nargs="+", choices=tuple(PROFILES), default=tuple(PROFILES))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -170,6 +204,8 @@ def main():
             tracks = mirex(args.dataset, wav)
         elif args.split == "winterreise":
             tracks = winterreise(args.dataset, wav)
+        elif args.split.startswith("electronic-"):
+            tracks = electronic(args.split, wav)
         else:
             tracks = guitarset(args.dataset, wav, args.split)
         for name, duration, ref in tracks:

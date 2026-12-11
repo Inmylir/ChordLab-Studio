@@ -16,7 +16,7 @@
 - `POST /analysis/{id}/separate` 在部署启用 Demucs 后接收 `source`（`all`、`accompaniment`、`vocals` 或 `bass`），返回新的分析任务。未启用时返回 501。所属用户可对 `GET /analysis/{id}/stems/{stem}` 发起 Range 请求。分离模式在 `GET /system/capabilities` 报告可用性和限长。
 - `POST /analysis/{id}/export` 选择格式、原始/优化/编辑来源和 MIDI 类型。返回账户限定、1 小时有效的下载 URL。
 - `GET /history` 适用偏移分页。`POST /analysis/{id}/cancel` 可取消等待或运行任务。`/retry` 启动独立重试。
-- `GET /system/health` 分别报告数据库和 Worker 心跳。`/system/capabilities` 报告运行限制和可用的 `chord_engines`。自动引擎随模式和已安装权重选用 BTC 融合、BTC 时序或 Chroma。标准和高精度任务可显式选择已安装的 `classic`、`temporal`、`fusion`、`btc-cl-int8`、`chordnet-2e1d-int8` 或 `ensemble`。
+- `GET /system/health` 分别报告数据库和 Worker 心跳。`/system/capabilities` 报告运行限制和可用的 `chord_engines`。自动引擎随模式和已安装权重选用 BTC 融合、BTC 时序或 Chroma。标准和高精度任务可显式选择已安装的 `classic`、`temporal`、`fusion`、`electronic`、`btc-cl-int8`、`chordnet-2e1d-int8` 或 `ensemble`。`electronic` 在启用 `smooth` 时补充七度音证据。受此步骤影响的优化和弦包含 `inferred_fields: ["quality"]`，也可能同时包含 `bass`。
 - `POST /admin/invites`、`GET /admin/jobs`、`PATCH /admin/limits` 需要管理员权限。
 
 常见错误使用 `detail` 代码。401 表示需要登录或凭据无效。403 包括来源检查失败、邀请码无效和缺少管理权限。跨账号资源一律返回 404。409 包括分片未完成、任务未就绪和编辑版本冲突。413 包括文件过大和用户存储配额超限。422 包括无效音频参数、无效和弦以及时间冲突。429 由登录、任务、API 或导出限额触发。507 表示服务器剩余空间不足。时长与解码错误出现在后台任务的 `error` 字段。

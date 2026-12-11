@@ -1,12 +1,17 @@
 """Bounded overlap-add and timing-aware decoding for chord classifiers."""
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, median_filter
 
 from .chord_symbols import FLATS, NAMES, QUALITIES
 
 MAJOR = frozenset((0, 2, 4, 5, 7, 9, 11))
 MINOR = frozenset((0, 2, 3, 5, 7, 8, 10, 11))
+SEVENTHS = {
+    "7": ("maj", (0, 4, 7), 10), "maj7": ("maj", (0, 4, 7), 11),
+    "min7": ("min", (0, 3, 7), 10), "minmaj7": ("min", (0, 3, 7), 11),
+    "hdim7": ("dim", (0, 3, 6), 10), "dim7": ("dim", (0, 3, 6), 9),
+}
 
 
 def overlap_logits(features, infer, frames=108, hop=54):
@@ -87,6 +92,42 @@ def temporal_path(logits, labels, step, beat_events=(), key_segments=(), smoothi
     for index in range(count - 1, 0, -1):
         path[index - 1] = back[index, path[index]]
     return path
+
+
+def refine_sevenths(logits, labels, path, chroma, step, beats=(), keys=()):
+    """Reconsider seventh quality within the decoded root and core triad."""
+    stable_chroma = median_filter(chroma, size=(5, 1), mode="reflect")
+    adjusted = logits.copy()
+    families = np.full(len(labels), -1, dtype=np.int16)
+    candidates = []
+    triads = ("maj", "min", "dim")
+    for index, label in enumerate(labels):
+        root, _, quality = label.partition(":")
+        root = FLATS.get(root, root)
+        if root not in NAMES:
+            continue
+        quality = quality or "maj"
+        pitch = NAMES.index(root)
+        if quality in SEVENTHS:
+            core, intervals, extension = SEVENTHS[quality]
+            candidates.append((index, pitch, intervals, extension))
+        else:
+            core = quality
+        if core in triads:
+            families[index] = 3 * pitch + triads.index(core)
+
+    active = families[path]
+    for index, root, intervals, extension in candidates:
+        selected = active == families[index]
+        if not selected.any():
+            continue
+        segment = stable_chroma[selected]
+        core = segment[:, (root + np.array(intervals)) % 12].mean(axis=1)
+        support = segment[:, (root + extension) % 12] / np.maximum(.10, core)
+        adjusted[selected, index] += 4 * np.clip(support - .38, 0, .60)
+    proposed = temporal_path(adjusted, labels, step, beats, keys)
+    return np.where((active >= 0) & (families[proposed] == active), proposed, path)
+
 
 def blend(primary, primary_labels, secondary, secondary_labels, weight=.55):
     if primary.shape != secondary.shape or set(primary_labels) != set(secondary_labels):

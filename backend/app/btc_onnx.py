@@ -14,7 +14,7 @@ import soundfile as sf
 from .audio import RATE
 from .chord_symbols import FLATS, NAMES, QUALITIES, parse
 from .chords import STEP
-from .chord_postprocess import blend, overlap_logits, temporal_path
+from .chord_postprocess import blend, overlap_logits, refine_sevenths, temporal_path
 
 BTC_VERSION = "btc-large-ismir19-onnx"
 FRAME_COUNT = 108
@@ -122,7 +122,7 @@ def canonical_labels(labels):
 
 
 def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, variant="classic",
-            beats=(), keys=(), harmonic=False):
+            beats=(), keys=(), harmonic=False, chroma=None):
     if variant == "classic":
         matrix, labels = logits(path, checkpoint)
         step = TIME_STEP
@@ -133,9 +133,9 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, var
         }
         model = sources.get(variant, "btc-large")
         matrix, labels = experimental_logits(path, variant != "overlap", harmonic, checkpoint, model)
-        if variant in {"ensemble", "fusion"}:
+        if variant in {"ensemble", "fusion", "electronic"}:
             load_model.cache_clear()
-            secondary = "btc-cl-int8" if variant == "fusion" else "chordnet-2e1d-int8"
+            secondary = "chordnet-2e1d-int8" if variant == "ensemble" else "btc-cl-int8"
             extra, extra_labels = experimental_logits(path, True, harmonic, checkpoint, secondary)
             matrix = blend(matrix, canonical_labels(labels), extra, canonical_labels(extra_labels))
             del extra
@@ -147,16 +147,23 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, var
         optimized = temporal_path(matrix, labels, step, beats, keys)
     else:
         optimized = winner
+    inferred_quality = None
+    if variant == "electronic" and smooth and chroma is not None and len(chroma):
+        frames = np.minimum(np.rint(np.arange(limit) * step / STEP).astype(int), len(chroma) - 1)
+        refined = refine_sevenths(matrix, labels, optimized, chroma[frames], step, beats, keys)
+        inferred_quality = refined != optimized
+        optimized = refined
     probabilities = softmax(matrix, axis=1)
     source = "btc_native" if variant in {"classic", "overlap", "tuned", "temporal"} else variant
     rows = compose_segments(winner, probabilities, labels, step, duration, source)
-    decoded = rows if optimized is winner else compose_segments(optimized, probabilities, labels, step, duration, source)
+    decoded = rows if optimized is winner else compose_segments(
+        optimized, probabilities, labels, step, duration, source, inferred_quality=inferred_quality)
     if bass is None or not smooth:
         return decoded, rows
     return refine_bass(decoded, bass), rows
 
 
-def compose_segments(best, matrix, labels, step, duration, source):
+def compose_segments(best, matrix, labels, step, duration, source, inferred_quality=None):
     best = best.copy()
     limit = len(best)
     unknown = labels.index("X")
@@ -181,8 +188,9 @@ def compose_segments(best, matrix, labels, step, duration, source):
                 other.append({"chord": alt, "score": round(float(average[item]), 5)})
                 if len(other) == 3:
                     break
+        inferred = ["quality"] if inferred_quality is not None and inferred_quality[cursor:end].any() else []
         rows.append(parse(choice, s, e, alternatives=other, confidence=round(float(average[prediction]), 5),
-                          confidence_type="uncalibrated_model_softmax", source=source, inferred_fields=[]))
+                          confidence_type="uncalibrated_model_softmax", source=source, inferred_fields=inferred))
         cursor = end
     return rows
 
@@ -202,5 +210,5 @@ def refine_bass(rows, bass):
         if peak != root and summary[peak] > .46 and summary[root] < .13 and NAMES[peak] in row["notes"]:
             row["bass"] = NAMES[peak]
             row["chord"] += "/" + row["bass"]
-            row["inferred_fields"] = ["bass"]
+            row["inferred_fields"] = [*row.get("inferred_fields", []), "bass"]
     return refined

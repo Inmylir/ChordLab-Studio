@@ -31,7 +31,7 @@ from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.2.11"
+VERSION = "0.2.12"
 ANALYSIS_REVISION = "0.1.4"
 MIDI_ANALYSIS_REVISION = "0.1.5"
 
@@ -582,7 +582,7 @@ def chord_engines():
         if present(candidate):
             engines.append(candidate)
     if {"temporal", "btc-cl-int8"}.issubset(engines):
-        engines.append("fusion")
+        engines.extend(("fusion", "electronic"))
     if {"btc-cl-int8", "chordnet-2e1d-int8"}.issubset(engines):
         engines.append("ensemble")
     return engines

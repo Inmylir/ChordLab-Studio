@@ -1,0 +1,714 @@
+{
+  "metric_values": [
+    "matched_seconds_or_edges",
+    "eligible_seconds_or_edges"
+  ],
+  "splits": {
+    "electronic-dev": {
+      "track_count": 12,
+      "duration_seconds": 190.460227,
+      "batch_seconds": 9.5204,
+      "profiles": {
+        "baseline": {
+          "decoder_seconds": 0.018563,
+          "metrics": {
+            "majmin": [
+              168.611154,
+              174.166893
+            ],
+            "root": [
+              184.742673,
+              190.460227
+            ],
+            "sevenths": [
+              123.244623,
+              174.166893
+            ],
+            "seventh_recall": [
+              65.615236,
+              114.749206
+            ],
+            "seventh_precision": [
+              65.615236,
+              74.04553
+            ],
+            "triad_to_seventh": [
+              4.183764,
+              67.517642
+            ],
+            "full": [
+              133.301222,
+              190.460227
+            ],
+            "complex": [
+              70.166346,
+              122.942585
+            ],
+            "coverage": [
+              190.460226,
+              190.460227
+            ],
+            "unrecognized_on_chord": [
+              1e-06,
+              190.460227
+            ],
+            "boundary_precision": [
+              64.0,
+              86.0
+            ],
+            "boundary_recall": [
+              64.0,
+              84.0
+            ],
+            "recall_7": [
+              17.725532,
+              27.66458
+            ],
+            "recall_maj7": [
+              15.954104,
+              39.515102
+            ],
+            "recall_min7": [
+              26.430112,
+              39.469569
+            ],
+            "recall_minmaj7": [
+              0.0,
+              0.0
+            ],
+            "recall_hdim7": [
+              1.300318,
+              3.857052
+            ],
+            "recall_dim7": [
+              4.20517,
+              4.242902
+            ]
+          }
+        },
+        "electronic": {
+          "decoder_seconds": 0.037931,
+          "metrics": {
+            "majmin": [
+              168.611154,
+              174.166893
+            ],
+            "root": [
+              184.742673,
+              190.460227
+            ],
+            "sevenths": [
+              131.999816,
+              174.166893
+            ],
+            "seventh_recall": [
+              75.697413,
+              114.749206
+            ],
+            "seventh_precision": [
+              75.697413,
+              85.655509
+            ],
+            "triad_to_seventh": [
+              5.562993,
+              67.517642
+            ],
+            "full": [
+              142.056415,
+              190.460227
+            ],
+            "complex": [
+              80.248523,
+              122.942585
+            ],
+            "coverage": [
+              190.460226,
+              190.460227
+            ],
+            "unrecognized_on_chord": [
+              1e-06,
+              190.460227
+            ],
+            "boundary_precision": [
+              64.0,
+              91.0
+            ],
+            "boundary_recall": [
+              64.0,
+              84.0
+            ],
+            "recall_7": [
+              17.725532,
+              27.66458
+            ],
+            "recall_maj7": [
+              25.782494,
+              39.515102
+            ],
+            "recall_min7": [
+              26.683899,
+              39.469569
+            ],
+            "recall_minmaj7": [
+              0.0,
+              0.0
+            ],
+            "recall_hdim7": [
+              1.300318,
+              3.857052
+            ],
+            "recall_dim7": [
+              4.20517,
+              4.242902
+            ]
+          }
+        }
+      }
+    },
+    "electronic-held-out": {
+      "track_count": 24,
+      "duration_seconds": 389.475556,
+      "batch_seconds": 17.4031,
+      "profiles": {
+        "baseline": {
+          "decoder_seconds": 0.036131,
+          "metrics": {
+            "majmin": [
+              341.955916,
+              346.781678
+            ],
+            "root": [
+              370.53859,
+              389.475556
+            ],
+            "sevenths": [
+              226.62077,
+              346.781678
+            ],
+            "seventh_recall": [
+              116.661767,
+              243.853243
+            ],
+            "seventh_precision": [
+              116.661767,
+              134.768616
+            ],
+            "triad_to_seventh": [
+              9.455963,
+              127.904399
+            ],
+            "full": [
+              244.545123,
+              389.475556
+            ],
+            "complex": [
+              127.00408,
+              261.571156
+            ],
+            "coverage": [
+              389.475554,
+              389.475556
+            ],
+            "unrecognized_on_chord": [
+              1e-06,
+              389.475556
+            ],
+            "boundary_precision": [
+              139.0,
+              173.0
+            ],
+            "boundary_recall": [
+              139.0,
+              168.0
+            ],
+            "recall_7": [
+              27.495693,
+              57.195646
+            ],
+            "recall_maj7": [
+              32.553469,
+              73.092063
+            ],
+            "recall_min7": [
+              49.030565,
+              88.589569
+            ],
+            "recall_minmaj7": [
+              0.0,
+              0.0
+            ],
+            "recall_hdim7": [
+              3.588209,
+              8.511202
+            ],
+            "recall_dim7": [
+              3.993831,
+              16.464762
+            ]
+          }
+        },
+        "electronic": {
+          "decoder_seconds": 0.07474,
+          "metrics": {
+            "majmin": [
+              341.955916,
+              346.781678
+            ],
+            "root": [
+              370.53859,
+              389.475556
+            ],
+            "sevenths": [
+              238.359002,
+              346.781678
+            ],
+            "seventh_recall": [
+              136.420316,
+              243.853243
+            ],
+            "seventh_precision": [
+              136.420316,
+              163.056326
+            ],
+            "triad_to_seventh": [
+              17.589477,
+              127.904399
+            ],
+            "full": [
+              256.283355,
+              389.475556
+            ],
+            "complex": [
+              146.76263,
+              261.571156
+            ],
+            "coverage": [
+              389.475554,
+              389.475556
+            ],
+            "unrecognized_on_chord": [
+              1e-06,
+              389.475556
+            ],
+            "boundary_precision": [
+              140.0,
+              182.0
+            ],
+            "boundary_recall": [
+              140.0,
+              168.0
+            ],
+            "recall_7": [
+              28.001089,
+              57.195646
+            ],
+            "recall_maj7": [
+              46.0517,
+              73.092063
+            ],
+            "recall_min7": [
+              54.785487,
+              88.589569
+            ],
+            "recall_minmaj7": [
+              0.0,
+              0.0
+            ],
+            "recall_hdim7": [
+              3.588209,
+              8.511202
+            ],
+            "recall_dim7": [
+              3.993831,
+              16.464762
+            ]
+          }
+        }
+      }
+    },
+    "guitar-held-out": {
+      "track_count": 150,
+      "duration_seconds": 4570.183447,
+      "batch_seconds": 105.4972,
+      "profiles": {
+        "baseline": {
+          "decoder_seconds": 0.339869,
+          "metrics": {
+            "majmin": [
+              3377.794431,
+              4365.522972
+            ],
+            "root": [
+              3745.168566,
+              4570.183447
+            ],
+            "sevenths": [
+              2824.949433,
+              4365.522972
+            ],
+            "seventh_recall": [
+              211.518641,
+              613.981423
+            ],
+            "seventh_precision": [
+              211.518641,
+              816.286037
+            ],
+            "triad_to_seventh": [
+              531.259325,
+              3956.200373
+            ],
+            "full": [
+              2851.319699,
+              4570.183447
+            ],
+            "complex": [
+              211.518641,
+              613.981423
+            ],
+            "coverage": [
+              4445.053961,
+              4570.183447
+            ],
+            "unrecognized_on_chord": [
+              125.129338,
+              4570.181796
+            ],
+            "boundary_precision": [
+              1078.0,
+              2040.0
+            ],
+            "boundary_recall": [
+              1078.0,
+              1750.0
+            ],
+            "recall_7": [
+              185.148374,
+              409.320949
+            ],
+            "recall_maj7": [
+              0.0,
+              0.0
+            ],
+            "recall_min7": [
+              0.0,
+              0.0
+            ],
+            "recall_minmaj7": [
+              0.0,
+              0.0
+            ],
+            "recall_hdim7": [
+              26.370267,
+              204.660474
+            ],
+            "recall_dim7": [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "electronic": {
+          "decoder_seconds": 0.685241,
+          "metrics": {
+            "majmin": [
+              3377.794431,
+              4365.522972
+            ],
+            "root": [
+              3745.168566,
+              4570.183447
+            ],
+            "sevenths": [
+              2631.576979,
+              4365.522972
+            ],
+            "seventh_recall": [
+              226.201874,
+              613.981423
+            ],
+            "seventh_precision": [
+              226.201874,
+              1134.18713
+            ],
+            "triad_to_seventh": [
+              813.963622,
+              3956.200373
+            ],
+            "full": [
+              2659.393456,
+              4570.183447
+            ],
+            "complex": [
+              226.201874,
+              613.981423
+            ],
+            "coverage": [
+              4445.053961,
+              4570.183447
+            ],
+            "unrecognized_on_chord": [
+              125.129338,
+              4570.181796
+            ],
+            "boundary_precision": [
+              1088.0,
+              2205.0
+            ],
+            "boundary_recall": [
+              1088.0,
+              1750.0
+            ],
+            "recall_7": [
+              198.385397,
+              409.320949
+            ],
+            "recall_maj7": [
+              0.0,
+              0.0
+            ],
+            "recall_min7": [
+              0.0,
+              0.0
+            ],
+            "recall_minmaj7": [
+              0.0,
+              0.0
+            ],
+            "recall_hdim7": [
+              27.816477,
+              204.660474
+            ],
+            "recall_dim7": [
+              0.0,
+              0.0
+            ]
+          }
+        }
+      }
+    },
+    "mirex": {
+      "track_count": 2,
+      "duration_seconds": 610.314739,
+      "batch_seconds": 7.9127,
+      "profiles": {
+        "baseline": {
+          "decoder_seconds": 0.045169,
+          "metrics": {
+            "majmin": [
+              421.278581,
+              591.804739
+            ],
+            "root": [
+              442.626132,
+              610.314739
+            ],
+            "sevenths": [
+              250.008228,
+              579.384739
+            ],
+            "seventh_recall": [
+              18.885533,
+              263.225
+            ],
+            "seventh_precision": [
+              18.885533,
+              73.189298
+            ],
+            "triad_to_seventh": [
+              7.758096,
+              247.059739
+            ],
+            "full": [
+              239.613375,
+              610.314739
+            ],
+            "complex": [
+              20.27873,
+              377.625
+            ],
+            "coverage": [
+              609.01297,
+              610.314739
+            ],
+            "unrecognized_on_chord": [
+              0.588753,
+              609.174739
+            ],
+            "boundary_precision": [
+              107.0,
+              386.0
+            ],
+            "boundary_recall": [
+              107.0,
+              128.0
+            ],
+            "recall_7": [
+              0.0,
+              0.0
+            ],
+            "recall_maj7": [
+              18.885533,
+              253.915
+            ],
+            "recall_min7": [
+              0.0,
+              0.0
+            ],
+            "recall_minmaj7": [
+              0.0,
+              0.0
+            ],
+            "recall_hdim7": [
+              0.0,
+              9.31
+            ],
+            "recall_dim7": [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "electronic": {
+          "decoder_seconds": 0.087571,
+          "metrics": {
+            "majmin": [
+              421.278581,
+              591.804739
+            ],
+            "root": [
+              442.626132,
+              610.314739
+            ],
+            "sevenths": [
+              276.87053,
+              579.384739
+            ],
+            "seventh_recall": [
+              55.475297,
+              263.225
+            ],
+            "seventh_precision": [
+              55.475297,
+              139.319731
+            ],
+            "triad_to_seventh": [
+              22.101919,
+              247.059739
+            ],
+            "full": [
+              263.986404,
+              610.314739
+            ],
+            "complex": [
+              56.868494,
+              377.625
+            ],
+            "coverage": [
+              609.01297,
+              610.314739
+            ],
+            "unrecognized_on_chord": [
+              0.588753,
+              609.174739
+            ],
+            "boundary_precision": [
+              109.0,
+              441.0
+            ],
+            "boundary_recall": [
+              109.0,
+              128.0
+            ],
+            "recall_7": [
+              0.0,
+              0.0
+            ],
+            "recall_maj7": [
+              55.475297,
+              253.915
+            ],
+            "recall_min7": [
+              0.0,
+              0.0
+            ],
+            "recall_minmaj7": [
+              0.0,
+              0.0
+            ],
+            "recall_hdim7": [
+              0.0,
+              9.31
+            ],
+            "recall_dim7": [
+              0.0,
+              0.0
+            ]
+          }
+        }
+      },
+      "per_track": {
+        "baseline": {
+          "electra_glider": {
+            "seventh_recall": [
+              18.885533,
+              253.915
+            ],
+            "full": [
+              37.194309,
+              357.0
+            ],
+            "triad_to_seventh": [
+              2.089093,
+              22.885
+            ]
+          },
+          "puppet_master": {
+            "seventh_recall": [
+              0.0,
+              9.31
+            ],
+            "full": [
+              202.419066,
+              253.314739
+            ],
+            "triad_to_seventh": [
+              5.669003,
+              224.174739
+            ]
+          }
+        },
+        "electronic": {
+          "electra_glider": {
+            "seventh_recall": [
+              55.475297,
+              253.915
+            ],
+            "full": [
+              72.855275,
+              357.0
+            ],
+            "triad_to_seventh": [
+              4.043096,
+              22.885
+            ]
+          },
+          "puppet_master": {
+            "seventh_recall": [
+              0.0,
+              9.31
+            ],
+            "full": [
+              191.131129,
+              253.314739
+            ],
+            "triad_to_seventh": [
+              18.058823,
+              224.174739
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -52,6 +52,7 @@ export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,finger
     <h2><Music2 size={17}/>{t('和弦详情','Chord details')}</h2>
     {chord?<><div className="current-chord" style={{'--chord-hue':chordColor(chord)}}><strong>{describe(chord.chord)}</strong><span>{stamp(chord.start,2)} – {stamp(chord.end,2)}</span></div>
       <dl><div><dt>{t('级数','Degree')}</dt><dd>{chord.roman_numeral||'—'}</dd></div>
+        {chord.inferred_fields?.includes('quality') && <div><dt>{t('来源','Source')}</dt><dd>{t('七度音辅助推断','Inferred from seventh-tone evidence')}</dd></div>}
         <div><dt>{t('低音','Bass')}</dt><dd>{describe(chord.bass)||'—'}{chord.inferred_fields?.includes('bass') ? t('（推断）',' (inferred)') : ''}</dd></div>
         <div><dt>{t('分数','Score')}</dt><dd title={t('未经概率校准的识别分数','Uncalibrated recognition score')}>{chord.confidence==null?'—':chord.confidence.toFixed(2)}</dd></div>
       </dl>

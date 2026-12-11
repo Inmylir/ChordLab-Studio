@@ -292,6 +292,7 @@ function App() {
                 {(caps?.chord_engines ?? ['auto']).map(key=><option key={key} value={key}>
                   {({auto:t('自动（推荐）','Auto (recommended)'),classic:t('原版 BTC','Original BTC'),
                     temporal:t('BTC 时序优化','BTC temporal'),fusion:t('BTC + BTC-CL 融合','BTC + BTC-CL fusion'),
+                    electronic:t('电子音乐 · 七和弦增强','Electronic · Seventh chords'),
                     ensemble:t('ChordMini 双模型（实验）','ChordMini ensemble (experimental)')})[key] ?? key}
                 </option>)}</select></label>
               <label className="check-label"><input type="checkbox" checked={smooth} onChange={e => setSmooth(e.target.checked)}/>{t('启用和弦时序平滑','Smooth chord boundaries')}</label>
