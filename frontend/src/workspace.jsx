@@ -16,7 +16,7 @@ const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
 const rounded = n => Number(n.toFixed(6));
 const positionOf = (time, row) => row.start <= time && time < row.end;
 
-export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation,publicReport}) {
+export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,separation,publicReport,describeError}) {
   const path = '/analysis/' + jobId;
   const [ownedJob,setJob]=useState(null), [wave,setWave]=useState(emptyWave), [error,setError]=useState('');
   const readOnly=Boolean(publicReport);
@@ -182,7 +182,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
       <h1>{job?.filename||t('打开分析','Opening analysis')}</h1>
       <p className="job-state" role="status">{!error&&(!job||active.includes(job.state))&&<LoaderCircle className="spinner" size={17}/>}
         {error?t('无法打开该分析','Could not open this analysis'):job?labelStage(job.stage):t('正在载入…','Loading…')}</p>
-      {job?.error&&<p className="error-text">{job.error}</p>}
+      {job?.error&&<p className="error-text">{describeError?.(job.error) ?? job.error}</p>}
       {active.includes(job?.state)?<button className="secondary" disabled={job.cancel} onClick={()=>jobAction('cancel')}>{t('取消任务','Cancel job')}</button>:
         ['failed','cancelled'].includes(job?.state)&&<button className="primary" onClick={()=>jobAction('retry')}><RotateCcw size={16}/>{t('重新分析','Analyze again')}</button>}
     </section>

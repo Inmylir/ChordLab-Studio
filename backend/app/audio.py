@@ -8,7 +8,8 @@ from time import monotonic
 
 RATE = 22050
 BLOCK_SAMPLES = RATE * 30
-ALLOWED_SUBTYPES = {"wav", "mp3", "flac", "m4a", "mp4", "aac", "ogg", "aiff", "aif"}
+FFMPEG_SUBTYPES = {"wav", "mp3", "flac", "m4a", "mp4", "aac", "ogg", "aiff", "aif"}
+ALLOWED_SUBTYPES = FFMPEG_SUBTYPES | {"ncm"}
 PCM = {"wav", "aiff", "aif"}
 
 
@@ -29,6 +30,10 @@ def signature_ok(path: Path, suffix: str) -> bool:
         header = stream.read(32)
     if suffix in {"m4a", "mp4"}:
         return header[4:8] in (b"ftyp", b"moov", b"mdat", b"free", b"wide")
+    if suffix == "ncm":
+        from .ncm import SIGNATURE
+
+        return len(header) >= 14 and header.startswith(SIGNATURE)
     return {
         "wav": header[:4] in (b"RIFF", b"RF64", b"RIFX") and header[8:12] == b"WAVE",
         "flac": header[:4] == b"fLaC",
@@ -63,7 +68,7 @@ def decode(source: Path, target: Path, max_seconds: int, suffix: str | None = No
     import soundfile as sf
 
     suffix = suffix or source.suffix.lower().lstrip(".")
-    if suffix not in ALLOWED_SUBTYPES or not signature_ok(source, suffix):
+    if suffix not in FFMPEG_SUBTYPES or not signature_ok(source, suffix):
         raise AudioError("AUDIO_FORMAT_INVALID")
     run_ffmpeg(source, target, ["-t", str(max_seconds + 1), "-ac", "1", "-ar", str(RATE),
                                "-c:a", "pcm_s16le"], demux=suffix)
@@ -126,6 +131,17 @@ def recover_flac(source: Path, target: Path, max_seconds: int, checkpoint) -> No
 
 
 def prepare(source: Path, mono: Path, preview: Path | None, max_seconds: int, suffix: str, checkpoint):
+    if suffix == "ncm":
+        from .ncm import NcmError, unpack
+
+        if shutil.disk_usage(mono.parent).free < source.stat().st_size:
+            raise AudioError("DISK_LOW")
+        try:
+            source = unpack(source, mono.parent, checkpoint)
+        except NcmError as error:
+            raise AudioError(str(error)) from error
+        suffix = source.suffix[1:]
+
     def render(input_path):
         duration = decode(input_path, mono, max_seconds, suffix)
         if preview is not None:

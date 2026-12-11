@@ -153,7 +153,7 @@ def process_job(job_id, token):
             stem_audio = {}
             if stem_mode := options.get("stem_mode"):
                 checkpoint("separate")
-                sources = run_separation(decoded_source, work, suffix, duration)
+                sources = run_separation(decoded_source, work, decoded_source.suffix.lstrip(".") or suffix, duration)
                 selected = {"all": PITCHED_STEMS, "accompaniment": ("bass", "other"),
                             "vocals": ("vocals",), "bass": ("bass",)}[stem_mode]
                 for stem, stem_wave in sources.items():

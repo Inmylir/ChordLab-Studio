@@ -59,7 +59,8 @@ export async function uploadFile(file, signal, onProgress, onId) {
   onProgress(sent / file.size);
   for (let i = 0; i < session.part_count; i++) {
     if (done.has(i)) continue;
-    const data = file.slice(i * chunk, (i + 1) * chunk);
+    // WebKit may send a file-backed Blob slice from offset zero in XHR.
+    const data = await file.slice(i * chunk, (i + 1) * chunk).arrayBuffer();
     let attempt = 0;
     while (true) {
       signal.throwIfAborted();

@@ -22,6 +22,8 @@ const messages = {
   USERNAME_TAKEN: ['用户名已被使用。', 'That username is taken.'],
   AUDIO_FORMAT_INVALID: ['文件内容与所选音频格式不符。', 'The file contents do not match this audio format.'],
   AUDIO_DECODE_FAILED: ['无法解码该音频。', 'The audio could not be decoded.'],
+  NCM_INVALID: ['NCM 容器损坏或不完整。', 'The NCM container is damaged or incomplete.'],
+  NCM_AUDIO_UNSUPPORTED: ['无法识别 NCM 内的 FLAC 或 MP3 音轨。', 'No recognizable FLAC or MP3 audio was found in the NCM file.'],
   AUDIO_TOO_LONG: ['音频超过时长限制。', 'The audio exceeds the duration limit.'],
   VIDEO_AUDIO_EXPIRED: ['服务器暂存音频已过期。请重新提交原链接。', 'The cached source audio expired. Resubmit the original link.'],
   AUDIO_TOO_SHORT: ['音频至少需要 0.25 秒。', 'Audio must be at least 0.25 seconds long.'],
@@ -54,8 +56,9 @@ const modes = [
   {id: 'high', Icon: Layers3, title: ['高精度', 'High detail'], desc: ['和声预处理与低音辅助', 'Harmonic processing and bass cues']},
 ];
 const kind = {
-  wav: 'WAV', mp3: 'MP3', flac: 'FLAC', m4a: 'M4A', mp4: 'MP4', aac: 'AAC', ogg: 'OGG', aif: 'AIFF', aiff: 'AIFF',
+  wav: 'WAV', mp3: 'MP3', flac: 'FLAC', m4a: 'M4A', mp4: 'MP4', aac: 'AAC', ogg: 'OGG', aif: 'AIFF', aiff: 'AIFF', ncm: 'NCM',
 };
+const acceptedFiles = Object.keys(kind).map(ext => `.${ext}`).join(',');
 const modeName = (name, lang) => modes.find(m => m.id === name)?.title[lang] || name;
 const date = (value, lang) => new Intl.DateTimeFormat(lang ? 'en' : 'zh-CN', {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}).format(new Date(value * 1000));
 const size = bytes => bytes >= 1024 ** 2 ? (bytes / 1024 ** 2).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
@@ -86,7 +89,8 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const controller = useRef(null);
   const fileInput = useRef(null);
-  const notify = error => setMessage(messages[error.message]?.[lang] || error.message);
+  const describeError = code => messages[code]?.[lang] || code;
+  const notify = error => setMessage(describeError(error.message));
   const navigate = value => { location.hash = value; setMessage(''); setPage(value); };
   const labelStage = value => stages[value]?.[lang] || value;
   const importId = /^import\/[a-f0-9]{32}$/.test(page) ? page.split('/')[1] : null;
@@ -270,7 +274,7 @@ function App() {
       </div>
     </header>
     {publicId ? <PublicAnalysis key={publicId} id={publicId} {...{t, enharmonic, speed, notify}}/> : jobId && user ?
-      <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate}} separation={{available:!user.guest&&caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
+      <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate, describeError}} separation={{available:!user.guest&&caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
       : <main className="page">
         {message && <div className="notice" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
         {jobId ? <section className="panel job-progress">
@@ -338,7 +342,7 @@ function App() {
                 <div className="drop-icon">{file ? <FileAudio size={30}/> : <CloudUpload size={30}/>}</div>
                 <h3>{file ? file.name : t('将文件拖放到这里','Drop your file here')}</h3>
                 <p>{file ? size(file.size) : t('或从设备中选择音频或 MP4','or pick audio or an MP4 from your device')}</p>
-                <input ref={fileInput} type="file" hidden accept=".wav,.mp3,.flac,.m4a,.mp4,.aac,.ogg,.aif,.aiff" onChange={e => {choose(e.target.files[0]); e.target.value = '';}}/>
+                <input ref={fileInput} type="file" hidden accept={acceptedFiles} onChange={e => {choose(e.target.files[0]); e.target.value = '';}}/>
                 <div className="inline-wrap">
                   {!file && <button className="primary" onClick={() => fileInput.current.click()}><Plus size={17}/>{t('选择文件','Choose file')}</button>}
                   {file && !controller.current && <button className="primary" onClick={submit}><Activity size={17}/>{paused ? t('继续上传','Resume upload') : t('开始分析','Start analysis')}</button>}
