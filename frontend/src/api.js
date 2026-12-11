@@ -17,22 +17,36 @@ export async function api(path, method = 'GET', body, signal) {
 
 function uploadPart(url, content, signal, progress) {
   return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', '/api/v1' + url);
-    xhr.timeout = 60000;
+    let idleTimer;
     const abort = () => xhr.abort();
+    const watchForStall = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        reject(new Error('NETWORK'));
+        xhr.abort();
+      }, 60000);
+    };
     signal.addEventListener('abort', abort, {once: true});
-    xhr.onloadend = () => signal.removeEventListener('abort', abort);
-    xhr.upload.onprogress = event => progress(event.loaded);
+    xhr.onloadend = () => {
+      clearTimeout(idleTimer);
+      signal.removeEventListener('abort', abort);
+    };
+    xhr.upload.onprogress = event => {
+      watchForStall();
+      progress(event.loaded);
+    };
     xhr.onload = () => {
       if (xhr.status === 204) return resolve();
       let code;
       try {code = JSON.parse(xhr.responseText).detail;} catch {}
       reject(Object.assign(new Error(code || 'HTTP_' + xhr.status), {status: xhr.status}));
     };
-    xhr.onerror = xhr.ontimeout = () => reject(new Error('NETWORK'));
+    xhr.onerror = () => reject(new Error('NETWORK'));
     xhr.onabort = () => reject(new DOMException('Upload interrupted', 'AbortError'));
-    signal.throwIfAborted();
+    watchForStall();
     xhr.send(content);
   });
 }
