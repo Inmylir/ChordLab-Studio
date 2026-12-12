@@ -45,3 +45,7 @@ python scripts/acceptance-public.py --target https://chord.inmylirtorikka.space 
 ## 可选分轨
 
 生产低内存配置默认不安装 Demucs，保留标准复调 MIDI。可在内存和磁盘充足的 Linux 环境先执行 `bash scripts/download-demucs.sh` 将校验过的权重写入数据卷。在 `.env` 设置 `CHORDLAB_WITH_DEMUCS=1`、`CHORDLAB_DEMUCS_CHECKPOINT=/data/models/955717e8-8726e21a.th`，并按实测提高 `CHORDLAB_WORKER_MEMORY` 后重新构建和启动服务。当前实现把 600 秒音频分轨设为上限。分轨任务失败时原分析可继续使用。保留期内，分轨音频和原始音频同样要求访问权限。
+
+## 清理旧版镜像
+
+在安装目录运行 `bash scripts/cleanup-old-images.sh` 核对预览，确认后用 `bash scripts/cleanup-old-images.sh --apply`。脚本检查运行中服务的镜像版本，仅处理 ChordLab 后端和前端的旧版本标签，跳过有容器引用的镜像及当前和回滚版本。实际释放量以清理前后的 `df -h .` 为准。

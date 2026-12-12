@@ -1,0 +1,1401 @@
+{
+  "date": "2026-12-12",
+  "release": "v0.2.12",
+  "deployed": false,
+  "mir_eval": "0.8.2",
+  "independent_evaluation": [
+    "baseline",
+    "electronic",
+    "contextual"
+  ],
+  "follow_up_diagnostics": [
+    "short",
+    "guarded"
+  ],
+  "source": "https://zenodo.org/records/19599752",
+  "license": "CC BY-NC-SA 4.0 (source recordings and MIDI)",
+  "reference": "Exact active pitch sets from MIDI note events. Unresolved intervals marked X. All mixtures used.",
+  "metric_pairs": "Numerator and denominator in seconds. A zero denominator means unavailable.",
+  "summary": {
+    "comparison": {
+      "baseline": {
+        "recall_7": [4.193042, 13.041362],
+        "triad_to_seventh": [40.819214, 670.068161],
+        "triad_to_dominant": [25.603993, 670.068161],
+        "majmin": [662.310427, 760.864877],
+        "root": [748.73571, 839.560622],
+        "full": [554.174466, 839.560622],
+        "reference_coverage": [839.560622, 3665.573379],
+        "coverage": [3164.786938, 3665.573379],
+        "seventh_precision": [4.982514, 53.136155],
+        "seventh_recall": [4.982514, 31.996011],
+        "unrecognized_on_chord": [5.944979, 839.560622]
+      },
+      "electronic": {
+        "recall_7": [7.304856, 13.041362],
+        "triad_to_seventh": [87.709101, 670.068161],
+        "triad_to_dominant": [51.495061, 670.068161],
+        "majmin": [662.310427, 760.864877],
+        "root": [748.73571, 839.560622],
+        "full": [517.972583, 839.560622],
+        "reference_coverage": [839.560622, 3665.573379],
+        "coverage": [3164.786938, 3665.573379],
+        "seventh_precision": [8.290757, 115.459709],
+        "seventh_recall": [8.290757, 31.996011],
+        "unrecognized_on_chord": [5.944979, 839.560622]
+      },
+      "contextual": {
+        "recall_7": [7.205376, 13.041362],
+        "triad_to_seventh": [78.853976, 670.068161],
+        "triad_to_dominant": [57.409664, 670.068161],
+        "majmin": [662.310427, 760.864877],
+        "root": [748.73571, 839.560622],
+        "full": [526.430126, 839.560622],
+        "reference_coverage": [839.560622, 3665.573379],
+        "coverage": [3164.786938, 3665.573379],
+        "seventh_precision": [7.994848, 105.870652],
+        "seventh_recall": [7.994848, 31.996011],
+        "unrecognized_on_chord": [5.944979, 839.560622]
+      },
+      "short": {
+        "recall_7": [7.519144, 13.041362],
+        "triad_to_seventh": [81.90356, 670.068161],
+        "triad_to_dominant": [60.473466, 670.068161],
+        "majmin": [662.310427, 760.864877],
+        "root": [748.73571, 839.560622],
+        "full": [523.736423, 839.560622],
+        "reference_coverage": [839.560622, 3665.573379],
+        "coverage": [3164.786938, 3665.573379],
+        "seventh_precision": [8.308616, 109.164922],
+        "seventh_recall": [8.308616, 31.996011],
+        "unrecognized_on_chord": [5.944979, 839.560622]
+      },
+      "guarded": {
+        "recall_7": [7.28905, 13.041362],
+        "triad_to_seventh": [74.000091, 670.068161],
+        "triad_to_dominant": [52.555779, 670.068161],
+        "majmin": [662.310427, 760.864877],
+        "root": [748.73571, 839.560622],
+        "full": [529.86884, 839.560622],
+        "reference_coverage": [839.560622, 3665.573379],
+        "coverage": [3164.786938, 3665.573379],
+        "seventh_precision": [8.078522, 99.530337],
+        "seventh_recall": [8.078522, 31.996011],
+        "unrecognized_on_chord": [5.944979, 839.560622]
+      }
+    },
+    "comparison-known": {
+      "baseline": {
+        "recall_7": [11.154184, 12.33926],
+        "triad_to_seventh": [2.825036, 147.405562],
+        "triad_to_dominant": [0.0, 147.405562],
+        "majmin": [213.483498, 263.82147],
+        "root": [213.483498, 264.99794],
+        "full": [169.472602, 264.99794],
+        "reference_coverage": [264.99794, 466.412653],
+        "coverage": [431.309885, 466.412653],
+        "seventh_precision": [44.152378, 47.476238],
+        "seventh_recall": [44.152378, 90.533554],
+        "unrecognized_on_chord": [16.499145, 264.99794]
+      },
+      "electronic": {
+        "recall_7": [11.154184, 12.33926],
+        "triad_to_seventh": [8.456566, 147.405562],
+        "triad_to_dominant": [0.36677, 147.405562],
+        "majmin": [213.483498, 263.82147],
+        "root": [213.483498, 264.99794],
+        "full": [168.309783, 264.99794],
+        "reference_coverage": [264.99794, 466.412653],
+        "coverage": [431.309885, 466.412653],
+        "seventh_precision": [48.208572, 57.47312],
+        "seventh_recall": [48.208572, 90.533554],
+        "unrecognized_on_chord": [16.499145, 264.99794]
+      },
+      "contextual": {
+        "recall_7": [12.330612, 12.33926],
+        "triad_to_seventh": [5.142282, 147.405562],
+        "triad_to_dominant": [0.36677, 147.405562],
+        "majmin": [213.483498, 263.82147],
+        "root": [213.483498, 264.99794],
+        "full": [170.610786, 264.99794],
+        "reference_coverage": [264.99794, 466.412653],
+        "coverage": [431.309885, 466.412653],
+        "seventh_precision": [47.279282, 52.920388],
+        "seventh_recall": [47.279282, 90.533554],
+        "unrecognized_on_chord": [16.499145, 264.99794]
+      },
+      "short": {
+        "recall_7": [12.330612, 12.33926],
+        "triad_to_seventh": [5.142282, 147.405562],
+        "triad_to_dominant": [0.36677, 147.405562],
+        "majmin": [213.483498, 263.82147],
+        "root": [213.483498, 264.99794],
+        "full": [170.610786, 264.99794],
+        "reference_coverage": [264.99794, 466.412653],
+        "coverage": [431.309885, 466.412653],
+        "seventh_precision": [47.279282, 52.920388],
+        "seventh_recall": [47.279282, 90.533554],
+        "unrecognized_on_chord": [16.499145, 264.99794]
+      },
+      "guarded": {
+        "recall_7": [12.330612, 12.33926],
+        "triad_to_seventh": [5.142282, 147.405562],
+        "triad_to_dominant": [0.36677, 147.405562],
+        "majmin": [213.483498, 263.82147],
+        "root": [213.483498, 264.99794],
+        "full": [170.610786, 264.99794],
+        "reference_coverage": [264.99794, 466.412653],
+        "coverage": [431.309885, 466.412653],
+        "seventh_precision": [47.279282, 52.920388],
+        "seventh_recall": [47.279282, 90.533554],
+        "unrecognized_on_chord": [16.499145, 264.99794]
+      }
+    },
+    "comparison-control": {
+      "baseline": {
+        "recall_7": [27.495693, 57.195646],
+        "triad_to_seventh": [9.455963, 127.904399],
+        "triad_to_dominant": [0.380771, 127.904399],
+        "majmin": [341.955916, 346.781678],
+        "root": [370.53859, 389.475556],
+        "full": [244.545123, 389.475556],
+        "reference_coverage": [389.475556, 389.475556],
+        "coverage": [389.475554, 389.475556],
+        "seventh_precision": [116.661767, 134.768616],
+        "seventh_recall": [116.661767, 243.853243],
+        "unrecognized_on_chord": [
+          1e-06,
+          389.475556
+        ]
+      },
+      "electronic": {
+        "recall_7": [28.001089, 57.195646],
+        "triad_to_seventh": [17.589477, 127.904399],
+        "triad_to_dominant": [0.736689, 127.904399],
+        "majmin": [341.955916, 346.781678],
+        "root": [370.53859, 389.475556],
+        "full": [256.283355, 389.475556],
+        "reference_coverage": [389.475556, 389.475556],
+        "coverage": [389.475554, 389.475556],
+        "seventh_precision": [136.420316, 163.056326],
+        "seventh_recall": [136.420316, 243.853243],
+        "unrecognized_on_chord": [
+          1e-06,
+          389.475556
+        ]
+      },
+      "contextual": {
+        "recall_7": [33.759637, 57.195646],
+        "triad_to_seventh": [13.283081, 127.904399],
+        "triad_to_dominant": [0.432653, 127.904399],
+        "majmin": [341.955916, 346.781678],
+        "root": [370.53859, 389.475556],
+        "full": [253.93451, 389.475556],
+        "reference_coverage": [389.475556, 389.475556],
+        "coverage": [389.475554, 389.475556],
+        "seventh_precision": [129.822763, 151.95138],
+        "seventh_recall": [129.822763, 243.853243],
+        "unrecognized_on_chord": [
+          1e-06,
+          389.475556
+        ]
+      },
+      "short": {
+        "recall_7": [33.388118, 57.195646],
+        "triad_to_seventh": [13.587118, 127.904399],
+        "triad_to_dominant": [0.736689, 127.904399],
+        "majmin": [341.955916, 346.781678],
+        "root": [370.53859, 389.475556],
+        "full": [253.298139, 389.475556],
+        "reference_coverage": [389.475556, 389.475556],
+        "coverage": [389.475554, 389.475556],
+        "seventh_precision": [129.451244, 151.95138],
+        "seventh_recall": [129.451244, 243.853243],
+        "unrecognized_on_chord": [
+          1e-06,
+          389.475556
+        ]
+      },
+      "guarded": {
+        "recall_7": [30.044445, 57.195646],
+        "triad_to_seventh": [13.587118, 127.904399],
+        "triad_to_dominant": [0.736689, 127.904399],
+        "majmin": [341.955916, 346.781678],
+        "root": [370.53859, 389.475556],
+        "full": [249.954466, 389.475556],
+        "reference_coverage": [389.475556, 389.475556],
+        "coverage": [389.475554, 389.475556],
+        "seventh_precision": [126.107571, 148.607707],
+        "seventh_recall": [126.107571, 243.853243],
+        "unrecognized_on_chord": [
+          1e-06,
+          389.475556
+        ]
+      }
+    },
+    "guitar": {
+      "baseline": {
+        "recall_7": [185.148374, 409.320949],
+        "triad_to_seventh": [531.259325, 3956.200373],
+        "triad_to_dominant": [271.368681, 3956.200373],
+        "majmin": [3377.794431, 4365.522972],
+        "root": [3745.168566, 4570.183447],
+        "full": [2851.319699, 4570.183447],
+        "reference_coverage": [4570.183447, 4570.183447],
+        "coverage": [4445.053961, 4570.183447],
+        "seventh_precision": [211.518641, 816.286037],
+        "seventh_recall": [211.518641, 613.981423],
+        "unrecognized_on_chord": [125.129338, 4570.181796]
+      },
+      "electronic": {
+        "recall_7": [198.385397, 409.320949],
+        "triad_to_seventh": [813.963622, 3956.200373],
+        "triad_to_dominant": [338.543954, 3956.200373],
+        "majmin": [3377.794431, 4365.522972],
+        "root": [3745.168566, 4570.183447],
+        "full": [2659.393456, 4570.183447],
+        "reference_coverage": [4570.183447, 4570.183447],
+        "coverage": [4445.053961, 4570.183447],
+        "seventh_precision": [226.201874, 1134.18713],
+        "seventh_recall": [226.201874, 613.981423],
+        "unrecognized_on_chord": [125.129338, 4570.181796]
+      },
+      "contextual": {
+        "recall_7": [204.640254, 409.320949],
+        "triad_to_seventh": [786.441439, 3956.200373],
+        "triad_to_dominant": [411.459878, 3956.200373],
+        "majmin": [3377.794431, 4365.522972],
+        "root": [3745.168566, 4570.183447],
+        "full": [2677.194145, 4570.183447],
+        "reference_coverage": [4570.183447, 4570.183447],
+        "coverage": [4445.053961, 4570.183447],
+        "seventh_precision": [232.456731, 1113.247352],
+        "seventh_recall": [232.456731, 613.981423],
+        "unrecognized_on_chord": [125.129338, 4570.181796]
+      }
+    },
+    "mirex": {
+      "baseline": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [7.758096, 247.059739],
+        "triad_to_dominant": [0.121769, 247.059739],
+        "majmin": [421.278581, 591.804739],
+        "root": [442.626132, 610.314739],
+        "full": [239.613375, 610.314739],
+        "reference_coverage": [610.314739, 610.314739],
+        "coverage": [609.01297, 610.314739],
+        "seventh_precision": [18.885533, 73.189298],
+        "seventh_recall": [18.885533, 263.225],
+        "unrecognized_on_chord": [0.588753, 609.174739]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [22.101919, 247.059739],
+        "triad_to_dominant": [3.26016, 247.059739],
+        "majmin": [421.278581, 591.804739],
+        "root": [442.626132, 610.314739],
+        "full": [263.986404, 610.314739],
+        "reference_coverage": [610.314739, 610.314739],
+        "coverage": [609.01297, 610.314739],
+        "seventh_precision": [55.475297, 139.319731],
+        "seventh_recall": [55.475297, 263.225],
+        "unrecognized_on_chord": [0.588753, 609.174739]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [15.843301, 247.059739],
+        "triad_to_dominant": [3.781769, 247.059739],
+        "majmin": [421.278581, 591.804739],
+        "root": [442.626132, 610.314739],
+        "full": [253.665722, 610.314739],
+        "reference_coverage": [610.314739, 610.314739],
+        "coverage": [609.01297, 610.314739],
+        "seventh_precision": [39.128538, 111.362903],
+        "seventh_recall": [39.128538, 263.225],
+        "unrecognized_on_chord": [0.588753, 609.174739]
+      }
+    }
+  },
+  "by_root": {
+    "baseline": {
+      "C": [1.624085, 2.20588],
+      "C#": [1.675625, 2.437135],
+      "D": [0.0, 0.622759],
+      "D#": [0.0, 0.835472],
+      "E": [0.0, 0.0],
+      "F": [0.313968, 1.369818],
+      "F#": [0.0, 1.566749],
+      "G": [0.0, 0.882352],
+      "G#": [0.0, 0.0],
+      "A": [0.357142, 2.147154],
+      "A#": [0.222222, 0.666666],
+      "B": [0.0, 0.307377]
+    },
+    "electronic": {
+      "C": [1.764704, 2.20588],
+      "C#": [1.802743, 2.437135],
+      "D": [0.0, 0.622759],
+      "D#": [0.0, 0.835472],
+      "E": [0.0, 0.0],
+      "F": [0.587859, 1.369818],
+      "F#": [0.122951, 1.566749],
+      "G": [0.724683, 0.882352],
+      "G#": [0.0, 0.0],
+      "A": [1.968583, 2.147154],
+      "A#": [0.333333, 0.666666],
+      "B": [0.0, 0.307377]
+    },
+    "contextual": {
+      "C": [1.764704, 2.20588],
+      "C#": [1.802743, 2.437135],
+      "D": [0.0, 0.622759],
+      "D#": [0.0, 0.835472],
+      "E": [0.0, 0.0],
+      "F": [0.454813, 1.369818],
+      "F#": [0.337239, 1.566749],
+      "G": [0.724683, 0.882352],
+      "G#": [0.0, 0.0],
+      "A": [1.787861, 2.147154],
+      "A#": [0.333333, 0.666666],
+      "B": [0.0, 0.307377]
+    },
+    "short": {
+      "C": [1.764704, 2.20588],
+      "C#": [1.802743, 2.437135],
+      "D": [0.0, 0.622759],
+      "D#": [0.0, 0.835472],
+      "E": [0.0, 0.0],
+      "F": [0.587859, 1.369818],
+      "F#": [0.337239, 1.566749],
+      "G": [0.724683, 0.882352],
+      "G#": [0.0, 0.0],
+      "A": [1.968583, 2.147154],
+      "A#": [0.333333, 0.666666],
+      "B": [0.0, 0.307377]
+    },
+    "guarded": {
+      "C": [1.764704, 2.20588],
+      "C#": [1.802743, 2.437135],
+      "D": [0.0, 0.622759],
+      "D#": [0.0, 0.835472],
+      "E": [0.0, 0.0],
+      "F": [0.587859, 1.369818],
+      "F#": [0.107145, 1.566749],
+      "G": [0.724683, 0.882352],
+      "G#": [0.0, 0.0],
+      "A": [1.968583, 2.147154],
+      "A#": [0.333333, 0.666666],
+      "B": [0.0, 0.307377]
+    }
+  },
+  "tracks": {
+    "ms_001": {
+      "title": "A_Haunted_Dream",
+      "genres": "chillout;dreamy",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 238.22222222222223,
+      "midi_sha256": "73f8078c7d24c0a6cae61360b161278ddbafa1c85ed8e840d7f0c0d29b5564a8",
+      "midi_files": 7,
+      "audio_sha256": "42fd4642126e211eb3fc226245cfb45203765b26541a80b2912704cf40bcc708",
+      "annotation_sha256": "83649692a17fa4be930838e952523905384bad8cf215bae97fc10ca4d32ba802",
+      "baseline": {
+        "recall_7": [0.0, 0.333333],
+        "triad_to_seventh": [0.0, 34.471491],
+        "triad_to_dominant": [0.0, 34.471491],
+        "majmin": [35.302339, 36.804822],
+        "root": [39.302335, 44.804814],
+        "full": [32.191231, 44.804814],
+        "reference_coverage": [44.804814, 238.222222]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.333333],
+        "triad_to_seventh": [0.0, 34.471491],
+        "triad_to_dominant": [0.0, 34.471491],
+        "majmin": [35.302339, 36.804822],
+        "root": [39.302335, 44.804814],
+        "full": [32.191231, 44.804814],
+        "reference_coverage": [44.804814, 238.222222]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.333333],
+        "triad_to_seventh": [0.0, 34.471491],
+        "triad_to_dominant": [0.0, 34.471491],
+        "majmin": [35.302339, 36.804822],
+        "root": [39.302335, 44.804814],
+        "full": [32.191231, 44.804814],
+        "reference_coverage": [44.804814, 238.222222]
+      },
+      "short": {
+        "recall_7": [0.0, 0.333333],
+        "triad_to_seventh": [0.0, 34.471491],
+        "triad_to_dominant": [0.0, 34.471491],
+        "majmin": [35.302339, 36.804822],
+        "root": [39.302335, 44.804814],
+        "full": [32.191231, 44.804814],
+        "reference_coverage": [44.804814, 238.222222]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.333333],
+        "triad_to_seventh": [0.0, 34.471491],
+        "triad_to_dominant": [0.0, 34.471491],
+        "majmin": [35.302339, 36.804822],
+        "root": [39.302335, 44.804814],
+        "full": [32.191231, 44.804814],
+        "reference_coverage": [44.804814, 238.222222]
+      }
+    },
+    "ms_002": {
+      "title": "Abenteuerliches_Unterfangen",
+      "genres": "game",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 210.83333333333334,
+      "midi_sha256": "cbc05536d1e76368bfd4b3df2300f28181a84b3afa3eaf9d71c0ab636d0f4247",
+      "midi_files": 7,
+      "audio_sha256": "9419585f7e06e6e7cf1f7cb2a269322410443cbbfdf5097881e5596da2201de3",
+      "annotation_sha256": "01cf1b73062a580e77c1b990287d2ba131f41e71a6b5b3bad36f012384550e1c",
+      "baseline": {
+        "recall_7": [0.208335, 0.381946],
+        "triad_to_seventh": [0.767753, 43.767314],
+        "triad_to_dominant": [0.416665, 43.767314],
+        "majmin": [38.10746, 48.194373],
+        "root": [49.754846, 55.763769],
+        "full": [33.055404, 55.763769],
+        "reference_coverage": [55.763769, 210.833333]
+      },
+      "electronic": {
+        "recall_7": [0.208335, 0.381946],
+        "triad_to_seventh": [4.345176, 43.767314],
+        "triad_to_dominant": [2.87014, 43.767314],
+        "majmin": [38.10746, 48.194373],
+        "root": [49.754846, 55.763769],
+        "full": [30.323028, 55.763769],
+        "reference_coverage": [55.763769, 210.833333]
+      },
+      "contextual": {
+        "recall_7": [0.208335, 0.381946],
+        "triad_to_seventh": [6.949769, 43.767314],
+        "triad_to_dominant": [5.821955, 43.767314],
+        "majmin": [38.10746, 48.194373],
+        "root": [49.754846, 55.763769],
+        "full": [29.158251, 55.763769],
+        "reference_coverage": [55.763769, 210.833333]
+      },
+      "short": {
+        "recall_7": [0.208335, 0.381946],
+        "triad_to_seventh": [7.240094, 43.767314],
+        "triad_to_dominant": [6.11228, 43.767314],
+        "majmin": [38.10746, 48.194373],
+        "root": [49.754846, 55.763769],
+        "full": [28.802349, 55.763769],
+        "reference_coverage": [55.763769, 210.833333]
+      },
+      "guarded": {
+        "recall_7": [0.208335, 0.381946],
+        "triad_to_seventh": [4.747095, 43.767314],
+        "triad_to_dominant": [3.619281, 43.767314],
+        "majmin": [38.10746, 48.194373],
+        "root": [49.754846, 55.763769],
+        "full": [30.678931, 55.763769],
+        "reference_coverage": [55.763769, 210.833333]
+      }
+    },
+    "ms_003": {
+      "title": "Beneath",
+      "genres": "chillout",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 196.8862358276644,
+      "midi_sha256": "9962458d1847e55f586842e6ac8283d0a0e3e8e96eb2514c2c605d6361be0964",
+      "midi_files": 4,
+      "audio_sha256": "29167dbeb2bb1b6f3eaa7898a66016b278a7947c8731ca52b864289ad952ac5c",
+      "annotation_sha256": "6a84c8325876656c225efbf57dd4845a42e6ce5f81c4271b61a8cb67c84388c0",
+      "baseline": {
+        "recall_7": [0.0, 0.35928],
+        "triad_to_seventh": [0.0, 13.47304],
+        "triad_to_dominant": [0.0, 13.47304],
+        "majmin": [12.717126, 13.83232],
+        "root": [13.745351, 13.83232],
+        "full": [12.357846, 13.83232],
+        "reference_coverage": [13.83232, 196.886259]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.35928],
+        "triad_to_seventh": [0.059442, 13.47304],
+        "triad_to_dominant": [0.059442, 13.47304],
+        "majmin": [12.717126, 13.83232],
+        "root": [13.745351, 13.83232],
+        "full": [12.298404, 13.83232],
+        "reference_coverage": [13.83232, 196.886259]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.35928],
+        "triad_to_seventh": [0.059442, 13.47304],
+        "triad_to_dominant": [0.059442, 13.47304],
+        "majmin": [12.717126, 13.83232],
+        "root": [13.745351, 13.83232],
+        "full": [12.298404, 13.83232],
+        "reference_coverage": [13.83232, 196.886259]
+      },
+      "short": {
+        "recall_7": [0.0, 0.35928],
+        "triad_to_seventh": [0.059442, 13.47304],
+        "triad_to_dominant": [0.059442, 13.47304],
+        "majmin": [12.717126, 13.83232],
+        "root": [13.745351, 13.83232],
+        "full": [12.298404, 13.83232],
+        "reference_coverage": [13.83232, 196.886259]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.35928],
+        "triad_to_seventh": [0.0, 13.47304],
+        "triad_to_dominant": [0.0, 13.47304],
+        "majmin": [12.717126, 13.83232],
+        "root": [13.745351, 13.83232],
+        "full": [12.357846, 13.83232],
+        "reference_coverage": [13.83232, 196.886259]
+      }
+    },
+    "ms_004": {
+      "title": "Ches",
+      "genres": "beat",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 199.93804988662131,
+      "midi_sha256": "0423a35d6197cd84bd5debb71d2113567e571728c3cc4f5844089803fabcd31b",
+      "midi_files": 9,
+      "audio_sha256": "1f2dc9fc2b422741038bf46b05bb0824acaa1a0cb9aab203836765514b8848ce",
+      "annotation_sha256": "9a3375d70b4a08442931a91bf5c8d0984f44614be5be9fa485ee1bea59a0e845",
+      "baseline": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 30.761421],
+        "triad_to_dominant": [0.0, 30.761421],
+        "majmin": [29.984085, 33.911421],
+        "root": [32.03153, 35.808866],
+        "full": [28.549192, 35.808866],
+        "reference_coverage": [35.808866, 199.93805]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.645801, 30.761421],
+        "triad_to_dominant": [0.0, 30.761421],
+        "majmin": [29.984085, 33.911421],
+        "root": [32.03153, 35.808866],
+        "full": [28.549192, 35.808866],
+        "reference_coverage": [35.808866, 199.93805]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.352944, 30.761421],
+        "triad_to_dominant": [0.0, 30.761421],
+        "majmin": [29.984085, 33.911421],
+        "root": [32.03153, 35.808866],
+        "full": [28.549192, 35.808866],
+        "reference_coverage": [35.808866, 199.93805]
+      },
+      "short": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.352944, 30.761421],
+        "triad_to_dominant": [0.0, 30.761421],
+        "majmin": [29.984085, 33.911421],
+        "root": [32.03153, 35.808866],
+        "full": [28.549192, 35.808866],
+        "reference_coverage": [35.808866, 199.93805]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.352944, 30.761421],
+        "triad_to_dominant": [0.0, 30.761421],
+        "majmin": [29.984085, 33.911421],
+        "root": [32.03153, 35.808866],
+        "full": [28.549192, 35.808866],
+        "reference_coverage": [35.808866, 199.93805]
+      }
+    },
+    "ms_005": {
+      "title": "Congested_Area",
+      "genres": "game",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 155.294126984127,
+      "midi_sha256": "57a1e09db6107b7e3cbb602618b97e93192c4da03af500d51293ca571d826ce5",
+      "midi_files": 4,
+      "audio_sha256": "96d3376d68de35e59d7cafb2ba7c5338811d725349f00ed1a14c17382f55cc2a",
+      "annotation_sha256": "d15e1457db39ad1034956a14552b9157d0b87d546e03e166fb873955e16ccf5c",
+      "baseline": {
+        "recall_7": [1.624085, 3.088232],
+        "triad_to_seventh": [2.182254, 31.43379],
+        "triad_to_dominant": [2.182254, 31.43379],
+        "majmin": [29.914183, 30.992614],
+        "root": [31.678887, 36.286726],
+        "full": [28.405097, 36.286726],
+        "reference_coverage": [36.286726, 155.29415]
+      },
+      "electronic": {
+        "recall_7": [2.489387, 3.088232],
+        "triad_to_seventh": [4.816865, 31.43379],
+        "triad_to_dominant": [4.445346, 31.43379],
+        "majmin": [29.914183, 30.992614],
+        "root": [31.678887, 36.286726],
+        "full": [28.914049, 36.286726],
+        "reference_coverage": [36.286726, 155.29415]
+      },
+      "contextual": {
+        "recall_7": [2.489387, 3.088232],
+        "triad_to_seventh": [4.852007, 31.43379],
+        "triad_to_dominant": [4.852007, 31.43379],
+        "majmin": [29.914183, 30.992614],
+        "root": [31.678887, 36.286726],
+        "full": [28.507702, 36.286726],
+        "reference_coverage": [36.286726, 155.29415]
+      },
+      "short": {
+        "recall_7": [2.489387, 3.088232],
+        "triad_to_seventh": [4.85281, 31.43379],
+        "triad_to_dominant": [4.85281, 31.43379],
+        "majmin": [29.914183, 30.992614],
+        "root": [31.678887, 36.286726],
+        "full": [28.507702, 36.286726],
+        "reference_coverage": [36.286726, 155.29415]
+      },
+      "guarded": {
+        "recall_7": [2.489387, 3.088232],
+        "triad_to_seventh": [4.538225, 31.43379],
+        "triad_to_dominant": [4.538225, 31.43379],
+        "majmin": [29.914183, 30.992614],
+        "root": [31.678887, 36.286726],
+        "full": [28.82117, 36.286726],
+        "reference_coverage": [36.286726, 155.29415]
+      }
+    },
+    "ms_006": {
+      "title": "Ecco",
+      "genres": "prog_house",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 382.85714285714283,
+      "midi_sha256": "ade0f4ae1309c145b90e7547935e6037b0175e2d67cdb545de21286fe7301b66",
+      "midi_files": 9,
+      "audio_sha256": "d0800267529b2f317fe0029225455ca144670c01e3c5f911d4d1e19041563655",
+      "annotation_sha256": "fc38af849cd7dc4e8af4df6cb8329cc869c109cf3c298840561863037121bfe3",
+      "baseline": {
+        "recall_7": [0.0, 0.476192],
+        "triad_to_seventh": [0.769856, 93.650694],
+        "triad_to_dominant": [0.0, 93.650694],
+        "majmin": [71.883055, 94.484028],
+        "root": [86.315907, 97.38085],
+        "full": [69.621153, 97.38085],
+        "reference_coverage": [97.38085, 382.857143]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.476192],
+        "triad_to_seventh": [1.202149, 93.650694],
+        "triad_to_dominant": [0.432293, 93.650694],
+        "majmin": [71.883055, 94.484028],
+        "root": [86.315907, 97.38085],
+        "full": [69.383059, 97.38085],
+        "reference_coverage": [97.38085, 382.857143]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.476192],
+        "triad_to_seventh": [1.952377, 93.650694],
+        "triad_to_dominant": [1.182521, 93.650694],
+        "majmin": [71.883055, 94.484028],
+        "root": [86.315907, 97.38085],
+        "full": [69.383059, 97.38085],
+        "reference_coverage": [97.38085, 382.857143]
+      },
+      "short": {
+        "recall_7": [0.0, 0.476192],
+        "triad_to_seventh": [1.952377, 93.650694],
+        "triad_to_dominant": [1.182521, 93.650694],
+        "majmin": [71.883055, 94.484028],
+        "root": [86.315907, 97.38085],
+        "full": [69.383059, 97.38085],
+        "reference_coverage": [97.38085, 382.857143]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.476192],
+        "triad_to_seventh": [1.202149, 93.650694],
+        "triad_to_dominant": [0.432293, 93.650694],
+        "majmin": [71.883055, 94.484028],
+        "root": [86.315907, 97.38085],
+        "full": [69.383059, 97.38085],
+        "reference_coverage": [97.38085, 382.857143]
+      }
+    },
+    "ms_007": {
+      "title": "Elevation_Imminent",
+      "genres": "game",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 139.34736961451247,
+      "midi_sha256": "bb3fc3c465294ec2039040aab4544759f3b1db253ed0377f5cec50a1305e873a",
+      "midi_files": 5,
+      "audio_sha256": "7f4c3043b9c62b664f48dfc695e94fb59c55b00e1d50e9f8af2eb9087e0c0499",
+      "annotation_sha256": "4b815f4a8cb29ed68e7071875bd8d35949849bfe5fa80073cfd61ceb547a4c6f",
+      "baseline": {
+        "recall_7": [0.0, 0.214288],
+        "triad_to_seventh": [0.0, 10.083376],
+        "triad_to_dominant": [0.0, 10.083376],
+        "majmin": [9.883776, 12.770935],
+        "root": [12.83593, 15.990787],
+        "full": [8.485607, 15.990787],
+        "reference_coverage": [15.990787, 139.347392]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.214288],
+        "triad_to_seventh": [0.740727, 10.083376],
+        "triad_to_dominant": [0.214286, 10.083376],
+        "majmin": [9.883776, 12.770935],
+        "root": [12.83593, 15.990787],
+        "full": [7.959166, 15.990787],
+        "reference_coverage": [15.990787, 139.347392]
+      },
+      "contextual": {
+        "recall_7": [0.214288, 0.214288],
+        "triad_to_seventh": [2.964086, 10.083376],
+        "triad_to_dominant": [2.964086, 10.083376],
+        "majmin": [9.883776, 12.770935],
+        "root": [12.83593, 15.990787],
+        "full": [5.735809, 15.990787],
+        "reference_coverage": [15.990787, 139.347392]
+      },
+      "short": {
+        "recall_7": [0.214288, 0.214288],
+        "triad_to_seventh": [2.964086, 10.083376],
+        "triad_to_dominant": [2.964086, 10.083376],
+        "majmin": [9.883776, 12.770935],
+        "root": [12.83593, 15.990787],
+        "full": [5.735809, 15.990787],
+        "reference_coverage": [15.990787, 139.347392]
+      },
+      "guarded": {
+        "recall_7": [0.107145, 0.214288],
+        "triad_to_seventh": [1.422749, 10.083376],
+        "triad_to_dominant": [1.422749, 10.083376],
+        "majmin": [9.883776, 12.770935],
+        "root": [12.83593, 15.990787],
+        "full": [7.170003, 15.990787],
+        "reference_coverage": [15.990787, 139.347392]
+      }
+    },
+    "ms_008": {
+      "title": "Everything_is_a_Game",
+      "genres": "8bit;game",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 185.2534693877551,
+      "midi_sha256": "904040e417284b164a47121691531bbffacb98657f3dd7acff1c9a6b5d950529",
+      "midi_files": 4,
+      "audio_sha256": "642465d15c15c476dc97ada9f500237fde9915391d82a326e770faf5fcf83106",
+      "annotation_sha256": "ca61d26a57e4ef73fefffb70a1ee54e25bd16f86f20f592c1f9198fb5b40e714",
+      "baseline": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 5.322568],
+        "triad_to_dominant": [0.0, 5.322568],
+        "majmin": [4.936429, 5.460816],
+        "root": [5.445545, 6.566803],
+        "full": [4.798181, 6.566803],
+        "reference_coverage": [6.566803, 185.253469]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 5.322568],
+        "triad_to_dominant": [0.0, 5.322568],
+        "majmin": [4.936429, 5.460816],
+        "root": [5.445545, 6.566803],
+        "full": [4.798181, 6.566803],
+        "reference_coverage": [6.566803, 185.253469]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.552992, 5.322568],
+        "triad_to_dominant": [0.552992, 5.322568],
+        "majmin": [4.936429, 5.460816],
+        "root": [5.445545, 6.566803],
+        "full": [4.245189, 6.566803],
+        "reference_coverage": [6.566803, 185.253469]
+      },
+      "short": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.069124, 5.322568],
+        "triad_to_dominant": [0.069124, 5.322568],
+        "majmin": [4.936429, 5.460816],
+        "root": [5.445545, 6.566803],
+        "full": [4.729057, 6.566803],
+        "reference_coverage": [6.566803, 185.253469]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 5.322568],
+        "triad_to_dominant": [0.0, 5.322568],
+        "majmin": [4.936429, 5.460816],
+        "root": [5.445545, 6.566803],
+        "full": [4.798181, 6.566803],
+        "reference_coverage": [6.566803, 185.253469]
+      }
+    },
+    "ms_009": {
+      "title": "Forgot_to_Mention",
+      "genres": "game",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 145.5090022675737,
+      "midi_sha256": "4fa01b34e218c83d392d4051556895e42d78ae4ca040d0fe49191ec678acbfe3",
+      "midi_files": 5,
+      "audio_sha256": "d15f5bd8d2e2dcdca2d5b7acb21216cf8485e7af9c20f897c604c384eee2bdee",
+      "annotation_sha256": "544b9982f7a9737178dcdabeda74d022705837b3a01bcd8cb86a0a4120f3935e",
+      "baseline": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.419161, 2.544901],
+        "triad_to_dominant": [0.41916, 2.544901],
+        "majmin": [2.185621, 2.544901],
+        "root": [2.245501, 2.844303],
+        "full": [1.76646, 2.844303],
+        "reference_coverage": [2.844303, 145.509025]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.533896, 2.544901],
+        "triad_to_dominant": [0.503955, 2.544901],
+        "majmin": [2.185621, 2.544901],
+        "root": [2.245501, 2.844303],
+        "full": [1.70658, 2.844303],
+        "reference_coverage": [2.844303, 145.509025]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.538921, 2.544901],
+        "triad_to_dominant": [0.53892, 2.544901],
+        "majmin": [2.185621, 2.544901],
+        "root": [2.245501, 2.844303],
+        "full": [1.70658, 2.844303],
+        "reference_coverage": [2.844303, 145.509025]
+      },
+      "short": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.538921, 2.544901],
+        "triad_to_dominant": [0.53892, 2.544901],
+        "majmin": [2.185621, 2.544901],
+        "root": [2.245501, 2.844303],
+        "full": [1.70658, 2.844303],
+        "reference_coverage": [2.844303, 145.509025]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.508981, 2.544901],
+        "triad_to_dominant": [0.50898, 2.544901],
+        "majmin": [2.185621, 2.544901],
+        "root": [2.245501, 2.844303],
+        "full": [1.73652, 2.844303],
+        "reference_coverage": [2.844303, 145.509025]
+      }
+    },
+    "ms_010": {
+      "title": "Good_Times",
+      "genres": "beat",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 314.75410430839,
+      "midi_sha256": "36e8b969ae04e40da465adbc3a3dc025c1a0d0afd9f4ea94c36b572de3962cc4",
+      "midi_files": 9,
+      "audio_sha256": "483056d788a68f9724ba72a1596fe61f09791fafde365eb5813538224e2d19c3",
+      "annotation_sha256": "7b733b2a8a5b4a164ce4b18d1f14b3233cf6e1586d7e65985a3de0fb8b25d86b",
+      "baseline": {
+        "recall_7": [0.0, 1.864756],
+        "triad_to_seventh": [0.419455, 51.290924],
+        "triad_to_dominant": [0.419455, 51.290924],
+        "majmin": [53.571987, 63.872891],
+        "root": [64.70507, 79.733543],
+        "full": [44.680919, 79.733543],
+        "reference_coverage": [79.733543, 314.754104]
+      },
+      "electronic": {
+        "recall_7": [0.122951, 1.864756],
+        "triad_to_seventh": [4.070816, 51.290924],
+        "triad_to_dominant": [3.949983, 51.290924],
+        "majmin": [53.571987, 63.872891],
+        "root": [64.70507, 79.733543],
+        "full": [41.234476, 79.733543],
+        "reference_coverage": [79.733543, 314.754104]
+      },
+      "contextual": {
+        "recall_7": [0.122951, 1.864756],
+        "triad_to_seventh": [4.096683, 51.290924],
+        "triad_to_dominant": [4.096683, 51.290924],
+        "majmin": [53.571987, 63.872891],
+        "root": [64.70507, 79.733543],
+        "full": [41.126642, 79.733543],
+        "reference_coverage": [79.733543, 314.754104]
+      },
+      "short": {
+        "recall_7": [0.122951, 1.864756],
+        "triad_to_seventh": [4.282511, 51.290924],
+        "triad_to_dominant": [4.282511, 51.290924],
+        "majmin": [53.571987, 63.872891],
+        "root": [64.70507, 79.733543],
+        "full": [40.940814, 79.733543],
+        "reference_coverage": [79.733543, 314.754104]
+      },
+      "guarded": {
+        "recall_7": [0.0, 1.864756],
+        "triad_to_seventh": [3.219888, 51.290924],
+        "triad_to_dominant": [3.219888, 51.290924],
+        "majmin": [53.571987, 63.872891],
+        "root": [64.70507, 79.733543],
+        "full": [41.880486, 79.733543],
+        "reference_coverage": [79.733543, 314.754104]
+      }
+    },
+    "ms_011": {
+      "title": "Guete_des_Geschicks",
+      "genres": "cinematic",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 122.84721088435374,
+      "midi_sha256": "698b3597f5385292cbdd74ab48d26a478d08a0dc089cec4b0c78b54c8dfc8007",
+      "midi_files": 3,
+      "audio_sha256": "8b51400d821483ae67c16736c322a99219fe1c18812719dcbd9df327a1ca7de8",
+      "annotation_sha256": "77aff083ab07dfa56e92590df7e57c3e3ac9451149ff4e42e497fecf799c3618",
+      "baseline": {
+        "recall_7": [1.675625, 2.232217],
+        "triad_to_seventh": [4.970145, 40.909242],
+        "triad_to_dominant": [4.970145, 40.909242],
+        "majmin": [39.613166, 44.316707],
+        "root": [41.618682, 46.322223],
+        "full": [33.973092, 46.322223],
+        "reference_coverage": [46.322223, 122.847211]
+      },
+      "electronic": {
+        "recall_7": [1.802743, 2.232217],
+        "triad_to_seventh": [5.087428, 40.909242],
+        "triad_to_dominant": [5.087428, 40.909242],
+        "majmin": [39.613166, 44.316707],
+        "root": [41.618682, 46.322223],
+        "full": [34.051516, 46.322223],
+        "reference_coverage": [46.322223, 122.847211]
+      },
+      "contextual": {
+        "recall_7": [1.802743, 2.232217],
+        "triad_to_seventh": [5.087428, 40.909242],
+        "triad_to_dominant": [5.087428, 40.909242],
+        "majmin": [39.613166, 44.316707],
+        "root": [41.618682, 46.322223],
+        "full": [34.051516, 46.322223],
+        "reference_coverage": [46.322223, 122.847211]
+      },
+      "short": {
+        "recall_7": [1.802743, 2.232217],
+        "triad_to_seventh": [5.087428, 40.909242],
+        "triad_to_dominant": [5.087428, 40.909242],
+        "majmin": [39.613166, 44.316707],
+        "root": [41.618682, 46.322223],
+        "full": [34.051516, 46.322223],
+        "reference_coverage": [46.322223, 122.847211]
+      },
+      "guarded": {
+        "recall_7": [1.802743, 2.232217],
+        "triad_to_seventh": [5.087428, 40.909242],
+        "triad_to_dominant": [5.087428, 40.909242],
+        "majmin": [39.613166, 44.316707],
+        "root": [41.618682, 46.322223],
+        "full": [34.051516, 46.322223],
+        "reference_coverage": [46.322223, 122.847211]
+      }
+    },
+    "ms_012": {
+      "title": "Just_Hot_Air",
+      "genres": "game",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 135.15791383219954,
+      "midi_sha256": "483e56783c2bdd215ee2c601601c74466c6519befac6d94eb70417af6bad85b2",
+      "midi_files": 5,
+      "audio_sha256": "26e0d18d9b1aa260e5be656715df46ae97bd715b28af66b255350e5dc28dd145",
+      "annotation_sha256": "afdef33e9f6923bcda251617ba216da3af52f9919f247aa1d25b5294f008182a",
+      "baseline": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 24.394699],
+        "triad_to_dominant": [0.0, 24.394699],
+        "majmin": [30.19563, 32.921003],
+        "root": [32.173387, 35.052577],
+        "full": [22.624274, 35.052577],
+        "reference_coverage": [35.052577, 135.157914]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 24.394699],
+        "triad_to_dominant": [0.0, 24.394699],
+        "majmin": [30.19563, 32.921003],
+        "root": [32.173387, 35.052577],
+        "full": [22.624274, 35.052577],
+        "reference_coverage": [35.052577, 135.157914]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 24.394699],
+        "triad_to_dominant": [0.0, 24.394699],
+        "majmin": [30.19563, 32.921003],
+        "root": [32.173387, 35.052577],
+        "full": [22.624274, 35.052577],
+        "reference_coverage": [35.052577, 135.157914]
+      },
+      "short": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 24.394699],
+        "triad_to_dominant": [0.0, 24.394699],
+        "majmin": [30.19563, 32.921003],
+        "root": [32.173387, 35.052577],
+        "full": [22.624274, 35.052577],
+        "reference_coverage": [35.052577, 135.157914]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.0, 24.394699],
+        "triad_to_dominant": [0.0, 24.394699],
+        "majmin": [30.19563, 32.921003],
+        "root": [32.173387, 35.052577],
+        "full": [22.624274, 35.052577],
+        "reference_coverage": [35.052577, 135.157914]
+      }
+    },
+    "ms_013": {
+      "title": "Maldito_(8-Bit)",
+      "genres": "8bit;punk",
+      "artist": "mshoxx",
+      "composer": "Jessy_Bulbo",
+      "duration": 176.03698412698412,
+      "midi_sha256": "1806b8b2b7b2595905704320145af5411e4119d8c2d181778e0436607d5d08f8",
+      "midi_files": 3,
+      "audio_sha256": "4762f59377a51387900b07c77de262889bdc4d547e5dfa0c6b2c99fd1e84db55",
+      "annotation_sha256": "3ef4e37f5d3e0ebad33e6ef815c081d7bfc4bf583f9a2aced93b100259c950e9",
+      "baseline": {
+        "recall_7": [0.357142, 2.147154],
+        "triad_to_seventh": [13.807525, 82.527673],
+        "triad_to_dominant": [10.770836, 82.527673],
+        "majmin": [86.316352, 96.725192],
+        "root": [86.584749, 96.993589],
+        "full": [65.662263, 96.993589],
+        "reference_coverage": [96.993589, 176.037007]
+      },
+      "electronic": {
+        "recall_7": [1.968583, 2.147154],
+        "triad_to_seventh": [40.49693, 82.527673],
+        "triad_to_dominant": [20.339465, 82.527673],
+        "majmin": [86.316352, 96.725192],
+        "root": [86.584749, 96.993589],
+        "full": [42.725351, 96.993589],
+        "reference_coverage": [96.993589, 176.037007]
+      },
+      "contextual": {
+        "recall_7": [1.787861, 2.147154],
+        "triad_to_seventh": [25.633624, 82.527673],
+        "triad_to_dominant": [17.904493, 82.527673],
+        "majmin": [86.316352, 96.725192],
+        "root": [86.584749, 96.993589],
+        "full": [55.800486, 96.993589],
+        "reference_coverage": [96.993589, 176.037007]
+      },
+      "short": {
+        "recall_7": [1.968583, 2.147154],
+        "triad_to_seventh": [28.054378, 82.527673],
+        "triad_to_dominant": [20.339465, 82.527673],
+        "majmin": [86.316352, 96.725192],
+        "root": [86.584749, 96.993589],
+        "full": [53.546236, 96.993589],
+        "reference_coverage": [96.993589, 176.037007]
+      },
+      "guarded": {
+        "recall_7": [1.968583, 2.147154],
+        "triad_to_seventh": [27.697077, 82.527673],
+        "triad_to_dominant": [19.967946, 82.527673],
+        "majmin": [86.316352, 96.725192],
+        "root": [86.584749, 96.993589],
+        "full": [53.917755, 96.993589],
+        "reference_coverage": [96.993589, 176.037007]
+      }
+    },
+    "ms_014": {
+      "title": "Melodikus",
+      "genres": "beat;dreamy",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 182.66666666666666,
+      "midi_sha256": "9784b92d1e24e0cd477021c9321ec1480f410d9524f2243ef1f1157549a39446",
+      "midi_files": 5,
+      "audio_sha256": "6d3d3dcf270775fae153c7556be9b6b1c0ac05911a1785e159c5d977ca131766",
+      "annotation_sha256": "72c05e481c9a4e15e7e41757c53b1fbf8a6a15728dccc5f8ce35d14656dae0d2",
+      "baseline": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [0.3407, 12.99999],
+        "triad_to_dominant": [0.304443, 12.99999],
+        "majmin": [11.794031, 12.666657],
+        "root": [11.794031, 13.666656],
+        "full": [11.794031, 13.666656],
+        "reference_coverage": [13.666656, 182.666667]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.22311, 12.99999],
+        "triad_to_dominant": [1.186853, 12.99999],
+        "majmin": [11.794031, 12.666657],
+        "root": [11.794031, 13.666656],
+        "full": [10.911621, 13.666656],
+        "reference_coverage": [13.666656, 182.666667]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.282405, 12.99999],
+        "triad_to_dominant": [1.246148, 12.99999],
+        "majmin": [11.794031, 12.666657],
+        "root": [11.794031, 13.666656],
+        "full": [10.852326, 13.666656],
+        "reference_coverage": [13.666656, 182.666667]
+      },
+      "short": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.561045, 12.99999],
+        "triad_to_dominant": [1.524788, 12.99999],
+        "majmin": [11.794031, 12.666657],
+        "root": [11.794031, 13.666656],
+        "full": [10.573686, 13.666656],
+        "reference_coverage": [13.666656, 182.666667]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.561045, 12.99999],
+        "triad_to_dominant": [1.524788, 12.99999],
+        "majmin": [11.794031, 12.666657],
+        "root": [11.794031, 13.666656],
+        "full": [10.573686, 13.666656],
+        "reference_coverage": [13.666656, 182.666667]
+      }
+    },
+    "ms_015": {
+      "title": "Paradigma",
+      "genres": "beat;dreamy",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 266.5779365079365,
+      "midi_sha256": "92f154a563bf9ea5d0e3d2a80733c7692df6f972c51a44335df3d0c63314f3a5",
+      "midi_files": 8,
+      "audio_sha256": "04b4026452513060f3d837e4747667ff761de47d0b5e6ee79e2d132074a363e4",
+      "annotation_sha256": "55e8cadd47ff295ee175431da99b6dffefff6bf68d58d99abb47b739ad04d41d",
+      "baseline": {
+        "recall_7": [0.0, 0.48387],
+        "triad_to_seventh": [12.899129, 56.504559],
+        "triad_to_dominant": [2.90322, 56.504559],
+        "majmin": [53.218597, 68.115322],
+        "root": [75.3047, 84.948908],
+        "full": [33.651125, 84.948908],
+        "reference_coverage": [84.948908, 266.577959]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.48387],
+        "triad_to_seventh": [13.819383, 56.504559],
+        "triad_to_dominant": [3.823474, 56.504559],
+        "majmin": [53.218597, 68.115322],
+        "root": [75.3047, 84.948908],
+        "full": [33.186726, 84.948908],
+        "reference_coverage": [84.948908, 266.577959]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.48387],
+        "triad_to_seventh": [13.366865, 56.504559],
+        "triad_to_dominant": [3.370956, 56.504559],
+        "majmin": [53.218597, 68.115322],
+        "root": [75.3047, 84.948908],
+        "full": [33.621022, 84.948908],
+        "reference_coverage": [84.948908, 266.577959]
+      },
+      "short": {
+        "recall_7": [0.0, 0.48387],
+        "triad_to_seventh": [14.045184, 56.504559],
+        "triad_to_dominant": [4.049275, 56.504559],
+        "majmin": [53.218597, 68.115322],
+        "root": [75.3047, 84.948908],
+        "full": [33.156623, 84.948908],
+        "reference_coverage": [84.948908, 266.577959]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.48387],
+        "triad_to_seventh": [13.734788, 56.504559],
+        "triad_to_dominant": [3.738879, 56.504559],
+        "majmin": [53.218597, 68.115322],
+        "root": [75.3047, 84.948908],
+        "full": [33.279605, 84.948908],
+        "reference_coverage": [84.948908, 266.577959]
+      }
+    },
+    "ms_016": {
+      "title": "The_Soulmate_(Inst)",
+      "genres": "edm;pop",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 209.57748299319726,
+      "midi_sha256": "0567d9cc78886d60cac4b41d1d32793858a8d4f7379710a841b30078b59856a0",
+      "midi_files": 6,
+      "audio_sha256": "9e2b1f22a9a9d9dc8818d132563ddd6c14f42e65fd31977d73a466cb93ca216a",
+      "annotation_sha256": "9bff8f1f45c38bae1b3834fbe0a13960e26056ccd40d1db461d2c104bac3ad14",
+      "baseline": {
+        "recall_7": [0.105633, 1.126761],
+        "triad_to_seventh": [0.747404, 90.528112],
+        "triad_to_dominant": [0.739431, 90.528112],
+        "majmin": [105.506073, 110.035145],
+        "root": [106.519563, 110.352044],
+        "full": [86.289777, 110.352044],
+        "reference_coverage": [110.352044, 209.577506]
+      },
+      "electronic": {
+        "recall_7": [0.379524, 1.126761],
+        "triad_to_seventh": [0.893056, 90.528112],
+        "triad_to_dominant": [0.781873, 90.528112],
+        "majmin": [105.506073, 110.035145],
+        "root": [106.519563, 110.352044],
+        "full": [86.418016, 110.352044],
+        "reference_coverage": [110.352044, 209.577506]
+      },
+      "contextual": {
+        "recall_7": [0.246478, 1.126761],
+        "triad_to_seventh": [0.789846, 90.528112],
+        "triad_to_dominant": [0.781873, 90.528112],
+        "majmin": [105.506073, 110.035145],
+        "root": [106.519563, 110.352044],
+        "full": [86.38818, 110.352044],
+        "reference_coverage": [110.352044, 209.577506]
+      },
+      "short": {
+        "recall_7": [0.379524, 1.126761],
+        "triad_to_seventh": [0.789846, 90.528112],
+        "triad_to_dominant": [0.781873, 90.528112],
+        "majmin": [105.506073, 110.035145],
+        "root": [106.519563, 110.352044],
+        "full": [86.521226, 110.352044],
+        "reference_coverage": [110.352044, 209.577506]
+      },
+      "guarded": {
+        "recall_7": [0.379524, 1.126761],
+        "triad_to_seventh": [0.789846, 90.528112],
+        "triad_to_dominant": [0.781873, 90.528112],
+        "majmin": [105.506073, 110.035145],
+        "root": [106.519563, 110.352044],
+        "full": [86.521226, 110.352044],
+        "reference_coverage": [110.352044, 209.577506]
+      }
+    },
+    "ms_017": {
+      "title": "Uridium_2",
+      "genres": "edm;house",
+      "artist": "mshoxx",
+      "composer": "Jason_Page",
+      "duration": 215.81396825396826,
+      "midi_sha256": "da016f0e08f389b43f9223393b45fbc3307d3de55a5304cc007b473fb976db58",
+      "midi_files": 8,
+      "audio_sha256": "fd379c4d1301ef2d322cb1dc0fc8f8740b3d44c7f5ac9ba3516eb97aa0682717",
+      "annotation_sha256": "339ace1a9ec3a3e8ada00980436472a02aefda5f556d087070a67c37340b205a",
+      "baseline": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.017448, 27.848829],
+        "triad_to_dominant": [0.0, 27.848829],
+        "majmin": [27.911149, 31.104641],
+        "root": [35.409127, 39.767423],
+        "full": [23.315518, 39.767423],
+        "reference_coverage": [39.767423, 215.813968]
+      },
+      "electronic": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.973799, 27.848829],
+        "triad_to_dominant": [0.0, 27.848829],
+        "majmin": [27.911149, 31.104641],
+        "root": [35.409127, 39.767423],
+        "full": [22.359167, 39.767423],
+        "reference_coverage": [39.767423, 215.813968]
+      },
+      "contextual": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.972484, 27.848829],
+        "triad_to_dominant": [0.548057, 27.848829],
+        "majmin": [27.911149, 31.104641],
+        "root": [35.409127, 39.767423],
+        "full": [22.360482, 39.767423],
+        "reference_coverage": [39.767423, 215.813968]
+      },
+      "short": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.972484, 27.848829],
+        "triad_to_dominant": [0.548057, 27.848829],
+        "majmin": [27.911149, 31.104641],
+        "root": [35.409127, 39.767423],
+        "full": [22.360482, 39.767423],
+        "reference_coverage": [39.767423, 215.813968]
+      },
+      "guarded": {
+        "recall_7": [0.0, 0.0],
+        "triad_to_seventh": [1.424427, 27.848829],
+        "triad_to_dominant": [0.0, 27.848829],
+        "majmin": [27.911149, 31.104641],
+        "root": [35.409127, 39.767423],
+        "full": [22.908539, 39.767423],
+        "reference_coverage": [39.767423, 215.813968]
+      }
+    },
+    "ms_018": {
+      "title": "Wombat_Combat",
+      "genres": "game",
+      "artist": "mshoxx",
+      "composer": "mshoxx",
+      "duration": 188.0,
+      "midi_sha256": "82c9a8c48debabd41d28bca41809a17e6ec611d3540315f103ab165a3f873473",
+      "midi_files": 4,
+      "audio_sha256": "47e25391fede45094514d2009f8bcf6bbdf530634ea495599727489a33e187cf",
+      "annotation_sha256": "91b54a6ae46a933af20f8225166bf5f03d7d8a51f578e0c235c556f883d150e5",
+      "baseline": {
+        "recall_7": [0.222222, 0.333333],
+        "triad_to_seventh": [2.478384, 17.555538],
+        "triad_to_dominant": [2.478384, 17.555538],
+        "majmin": [19.269368, 22.111089],
+        "root": [21.270569, 23.444421],
+        "full": [12.953296, 23.444421],
+        "reference_coverage": [23.444421, 188.0]
+      },
+      "electronic": {
+        "recall_7": [0.333333, 0.333333],
+        "triad_to_seventh": [7.800523, 17.555538],
+        "triad_to_dominant": [7.800523, 17.555538],
+        "majmin": [19.269368, 22.111089],
+        "root": [21.270569, 23.444421],
+        "full": [8.338546, 23.444421],
+        "reference_coverage": [23.444421, 188.0]
+      },
+      "contextual": {
+        "recall_7": [0.333333, 0.333333],
+        "triad_to_seventh": [8.402103, 17.555538],
+        "triad_to_dominant": [8.402103, 17.555538],
+        "majmin": [19.269368, 22.111089],
+        "root": [21.270569, 23.444421],
+        "full": [7.829781, 23.444421],
+        "reference_coverage": [23.444421, 188.0]
+      },
+      "short": {
+        "recall_7": [0.333333, 0.333333],
+        "triad_to_seventh": [8.080886, 17.555538],
+        "triad_to_dominant": [8.080886, 17.555538],
+        "majmin": [19.269368, 22.111089],
+        "root": [21.270569, 23.444421],
+        "full": [8.058183, 23.444421],
+        "reference_coverage": [23.444421, 188.0]
+      },
+      "guarded": {
+        "recall_7": [0.333333, 0.333333],
+        "triad_to_seventh": [7.713449, 17.555538],
+        "triad_to_dominant": [7.713449, 17.555538],
+        "majmin": [19.269368, 22.111089],
+        "root": [21.270569, 23.444421],
+        "full": [8.42562, 23.444421],
+        "reference_coverage": [23.444421, 188.0]
+      }
+    }
+  }
+}

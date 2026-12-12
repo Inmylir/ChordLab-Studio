@@ -29,8 +29,9 @@ from producer_chords import tracks as producer_tracks
 from swd_chords import SOURCE_MD5, reference as swd_reference
 
 
+CONTEXT_PROFILES = ("contextual", "short", "guarded")
 PROFILES = {"baseline": 0., "pool_035": .35, "pool_070": .70, "pool_100": 1., "pitch_vote": 0.,
-            "electronic": 0., "dominant-focus": 0.}
+            "electronic": 0., "dominant-focus": 0., **dict.fromkeys(CONTEXT_PROFILES, 0.)}
 TONES_BY_QUALITY = {quality: tones for _, tones, quality in QUALITIES.values()}
 MIREX_TRACKS = {
     "electra_glider": ("51695f1499c998122c672d0a1a1bbdd40c0aa9c063e7057d42d4a065da00fe14",
@@ -102,10 +103,11 @@ def analyze(audio, duration, ref, profiles):
         evidence = voted if profile == "pitch_vote" else matrix + PROFILES[profile] * bonus
         path = temporal_path(evidence, labels, FEATURE_STEP, beats, local_keys)
         inferred_quality = None
-        if profile in {"electronic", "dominant-focus"}:
+        if profile in {"electronic", "dominant-focus", *CONTEXT_PROFILES}:
             frames = np.minimum(np.rint(np.arange(len(path)) * FEATURE_STEP / STEP).astype(int), len(features.chroma) - 1)
             refined = refine_sevenths(matrix, labels, path, features.chroma[frames], FEATURE_STEP, beats, local_keys,
-                                      dominant_focus=profile == "dominant-focus")
+                                      dominant_focus=profile == "dominant-focus",
+                                      context=profile if profile in CONTEXT_PROFILES else None)
             inferred_quality = refined != path
             path = refined
         scores = softmax(voted, axis=1) if profile == "pitch_vote" else probabilities
@@ -138,6 +140,11 @@ def seventh_metrics(ref, prediction, duration):
               "triad_to_seventh": [float(length[triads & seventh_pred].sum()), float(length[triads].sum())],
               "triad_to_dominant": [float(length[triads & (estimate == "7")].sum()), float(length[triads].sum())],
               "reference_coverage": [float(length[truth != "X"].sum()), duration]}
+    written_roots = (label.partition(":")[0] for label in labels)
+    roots = np.array([FLATS.get(root, root) for root in written_roots])
+    for root in NAMES:
+        mask = (truth == "7") & (roots == root)
+        result["dominant_" + root] = [float(length[exact & mask].sum()), float(length[mask].sum())]
     for kind in SEVENTHS:
         mask = truth == kind
         result["recall_" + kind] = [float(length[exact & mask].sum()), float(length[mask].sum())]
@@ -198,7 +205,8 @@ def main():
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--split", choices=("development", "held-out", "winterreise", "mirex", "producer",
                                             "electronic-dev", "electronic-held-out"), required=True)
-    parser.add_argument("--profiles", nargs="+", choices=tuple(PROFILES), default=tuple(profile for profile in PROFILES if profile != "dominant-focus"))
+    defaults = tuple(profile for profile in PROFILES if profile not in {"dominant-focus", *CONTEXT_PROFILES})
+    parser.add_argument("--profiles", nargs="+", choices=tuple(PROFILES), default=defaults)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     logs = defaultdict(list)

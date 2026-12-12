@@ -58,3 +58,28 @@ def test_dominant_focus_recovers_flat_seventh_and_requires_stronger_major_sevent
     focused = refine_sevenths(logits, labels, baseline, chroma, .093, dominant_focus=True)
     assert (previous[2:22] == 0).all() and (previous[26:46] == 2).all()
     assert (focused[2:22] == 1).all() and (focused[26:46] == 0).all()
+
+
+@pytest.mark.parametrize("context", ["contextual", "short", "guarded"])
+@pytest.mark.parametrize("root", range(12))
+def test_resolution_needs_audio_evidence_across_keys(root, context):
+    from app.chord_symbols import NAMES
+
+    name = NAMES[root]
+    labels = [name, name + ":7", NAMES[(root + 5) % 12] + ":min", "N"]
+    path = np.repeat([0, 2], 20)
+    logits = np.full((40, 4), -5., dtype=np.float32)
+    logits[np.arange(40), path] = 3
+    logits[:20, 1] = -.1
+    chroma = np.zeros((40, 12), dtype=np.float32)
+    chroma[:20, (root + np.array([0, 4, 7])) % 12] = .4
+    seventh = (root + 10) % 12
+    chroma[4, seventh] = .4
+    assert np.array_equal(refine_sevenths(logits, labels, path, chroma, .093, context=context), path)
+
+    chroma[:20, seventh] = .26
+    chroma[5:7, seventh] = 0
+    corrected = refine_sevenths(logits, labels, path, chroma, .093, context=context)
+    assert (corrected[:18] == 1).all()
+    assert (corrected[20:] == 2).all()
+    assert np.array_equal(refine_sevenths(logits, labels, path, chroma, .093), path)

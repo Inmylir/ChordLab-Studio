@@ -94,7 +94,50 @@ def temporal_path(logits, labels, step, beat_events=(), key_segments=(), smoothi
     return path
 
 
-def refine_sevenths(logits, labels, path, chroma, step, beats=(), keys=(), *, dominant_focus=False):
+def resolution_support(active, step, chroma, *, minor_only=False):
+    """Pool seventh evidence inside a resolving major chord amid volume ducking."""
+    resolved = np.zeros(len(active), dtype=np.float32)
+    edges = np.flatnonzero(np.diff(active)) + 1
+    starts = np.r_[0, edges]
+    ends = np.r_[edges, len(active)]
+    for start, end, next_end in zip(starts, edges, ends[1:]):
+        current, target = active[start], active[end]
+        if current < 0 or current % 3 or target < 0 or target % 3 == 2:
+            continue
+        if minor_only and target % 3 != 1:
+            continue
+        if (target // 3 - current // 3) % 12 == 5 and (next_end - end) * step >= .25:
+            root = current // 3
+            frames = chroma[start:end]
+            core = frames[:, (root + np.array([0, 4, 7])) % 12].mean(axis=1)
+            ratios = frames[:, (root + 10) % 12] / np.maximum(.10, core)
+            width = 2 * round(.45 / step) + 1
+            resolved[start:end] = median_filter(ratios, size=min(width, len(ratios)), mode="reflect")
+    return resolved
+
+
+def contextual_bonus(context, quality, support, segment, root, selected, resolved):
+    if quality != "7":
+        return 2.5 * np.clip(support - .55, 0, .60)
+
+    # Zero out other chord families before testing for sustained seventh evidence.
+    evidence = np.zeros(len(selected), dtype=np.float32)
+    evidence[selected] = np.clip(support, 0., 1.)
+    sustained = median_filter(evidence, size=7, mode="constant")[selected]
+    if context == "contextual":
+        bonus = 5.0 * np.clip(sustained - .35, 0., .60)
+    else:
+        # Keep the frame evidence for brief sevenths, including at chord boundaries.
+        bonus = 4. * np.clip(support - .38, 0., .60)
+        if context == "guarded":
+            adjacent = segment[:, (root + np.array([9, 11])) % 12].max(axis=1)
+            contrast = segment[:, (root + 10) % 12] - adjacent
+            bonus *= np.clip(1. + 3. * contrast, .25, 1.)
+        bonus += .8 * np.clip(sustained - .6, 0., .4)
+    return np.maximum(bonus, 10. * np.clip(resolved[selected] - .23, 0., .45))
+
+
+def refine_sevenths(logits, labels, path, chroma, step, beats=(), keys=(), *, dominant_focus=False, context=None):
     """Reconsider seventh quality within the decoded root and core triad."""
     stable_chroma = median_filter(chroma, size=(5, 1), mode="reflect")
     adjusted = logits.copy()
@@ -117,6 +160,8 @@ def refine_sevenths(logits, labels, path, chroma, step, beats=(), keys=(), *, do
             families[index] = 3 * pitch + triads.index(core)
 
     active = families[path]
+    if context:
+        resolved = resolution_support(active, step, stable_chroma, minor_only=context == "guarded")
     for index, root, quality, intervals, extension in candidates:
         selected = active == families[index]
         if not selected.any():
@@ -124,6 +169,9 @@ def refine_sevenths(logits, labels, path, chroma, step, beats=(), keys=(), *, do
         segment = stable_chroma[selected]
         core = segment[:, (root + np.array(intervals)) % 12].mean(axis=1)
         support = segment[:, (root + extension) % 12] / np.maximum(.10, core)
+        if context:
+            adjusted[selected, index] += contextual_bonus(context, quality, support, segment, root, selected, resolved)
+            continue
         if dominant_focus:
             threshold, weight = (.25, 6.) if quality == "7" else (.55, 2.4)
         else:
