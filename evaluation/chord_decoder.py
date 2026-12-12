@@ -25,10 +25,12 @@ from app.chords import STEP, extract
 from app.theory import keys, rhythm
 from benchmark import aggregate, metrics, reference
 from electronic_chords import electronic
+from producer_chords import tracks as producer_tracks
 from swd_chords import SOURCE_MD5, reference as swd_reference
 
 
-PROFILES = {"baseline": 0., "pool_035": .35, "pool_070": .70, "pool_100": 1., "pitch_vote": 0., "electronic": 0.}
+PROFILES = {"baseline": 0., "pool_035": .35, "pool_070": .70, "pool_100": 1., "pitch_vote": 0.,
+            "electronic": 0., "dominant-focus": 0.}
 TONES_BY_QUALITY = {quality: tones for _, tones, quality in QUALITIES.values()}
 MIREX_TRACKS = {
     "electra_glider": ("51695f1499c998122c672d0a1a1bbdd40c0aa9c063e7057d42d4a065da00fe14",
@@ -100,9 +102,10 @@ def analyze(audio, duration, ref, profiles):
         evidence = voted if profile == "pitch_vote" else matrix + PROFILES[profile] * bonus
         path = temporal_path(evidence, labels, FEATURE_STEP, beats, local_keys)
         inferred_quality = None
-        if profile == "electronic":
+        if profile in {"electronic", "dominant-focus"}:
             frames = np.minimum(np.rint(np.arange(len(path)) * FEATURE_STEP / STEP).astype(int), len(features.chroma) - 1)
-            refined = refine_sevenths(matrix, labels, path, features.chroma[frames], FEATURE_STEP, beats, local_keys)
+            refined = refine_sevenths(matrix, labels, path, features.chroma[frames], FEATURE_STEP, beats, local_keys,
+                                      dominant_focus=profile == "dominant-focus")
             inferred_quality = refined != path
             path = refined
         scores = softmax(voted, axis=1) if profile == "pitch_vote" else probabilities
@@ -127,12 +130,14 @@ def seventh_metrics(ref, prediction, duration):
     truth, estimate = qualities(labels), qualities(estimated)
     exact = (mir_eval.chord.root(labels, estimated) == 1) & (truth == estimate)
     seventh_ref = np.isin(truth, list(SEVENTHS))
-    seventh_pred = np.isin(estimate, list(SEVENTHS))
+    seventh_pred = np.isin(estimate, list(SEVENTHS)) & (truth != "X")
     triads = np.isin(truth, ("maj", "min", "dim"))
     hits = float(length[exact & seventh_ref].sum())
     result = {"seventh_precision": [hits, float(length[seventh_pred].sum())],
               "seventh_recall": [hits, float(length[seventh_ref].sum())],
-              "triad_to_seventh": [float(length[triads & seventh_pred].sum()), float(length[triads].sum())]}
+              "triad_to_seventh": [float(length[triads & seventh_pred].sum()), float(length[triads].sum())],
+              "triad_to_dominant": [float(length[triads & (estimate == "7")].sum()), float(length[triads].sum())],
+              "reference_coverage": [float(length[truth != "X"].sum()), duration]}
     for kind in SEVENTHS:
         mask = truth == kind
         result["recall_" + kind] = [float(length[exact & mask].sum()), float(length[mask].sum())]
@@ -191,9 +196,9 @@ def mirex(root, scratch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
-    parser.add_argument("--split", choices=("development", "held-out", "winterreise", "mirex",
+    parser.add_argument("--split", choices=("development", "held-out", "winterreise", "mirex", "producer",
                                             "electronic-dev", "electronic-held-out"), required=True)
-    parser.add_argument("--profiles", nargs="+", choices=tuple(PROFILES), default=tuple(PROFILES))
+    parser.add_argument("--profiles", nargs="+", choices=tuple(PROFILES), default=tuple(profile for profile in PROFILES if profile != "dominant-focus"))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     logs = defaultdict(list)
@@ -206,6 +211,8 @@ def main():
             tracks = winterreise(args.dataset, wav)
         elif args.split.startswith("electronic-"):
             tracks = electronic(args.split, wav)
+        elif args.split == "producer":
+            tracks = producer_tracks(args.dataset, wav)
         else:
             tracks = guitarset(args.dataset, wav, args.split)
         for name, duration, ref in tracks:

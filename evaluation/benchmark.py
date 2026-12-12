@@ -63,14 +63,23 @@ def metrics(ref, prediction, duration):
     equal = (ref_roots == pred_roots) & (ref_bass == pred_bass) & (ref_bitmaps == pred_bitmaps).all(axis=1)
     complex_mask = (ref_bitmaps.sum(axis=1) > 3) | np.array([not re.search(r":(?:maj|min)$", label) and label != "N" for label in labels])
     inversion_mask = ref_bass > 0
+    known = np.array(labels) != "X"
     for name, mask in [("full", ref_roots != -2), ("complex", complex_mask), ("inversions", inversion_mask)]:
+        mask = mask & known
         result[name] = [float(weight[equal & mask].sum()), float(weight[mask].sum())]
     result["coverage"] = [float(weight[np.array(estimated) != "N"].sum()), duration]
     result["unrecognized_on_chord"] = [float(weight[(np.array(estimated) == "N") & (ref_roots >= 0)].sum()),
                                        float(weight[ref_roots >= 0].sum())]
-    matches = matching_boundaries(reference_intervals[:-1, 1], p_intervals[:-1, 1])
-    result["boundary_precision"] = [matches, len(p_intervals) - 1]
-    result["boundary_recall"] = [matches, len(reference_intervals) - 1]
+    known_reference = np.array(reference_labels) != "X"
+    ends = reference_intervals[:, 1]
+    reference_edges = ends[:-1][known_reference[:-1] & known_reference[1:]]
+    prediction_edges = p_intervals[:-1, 1]
+    left = np.searchsorted(ends, prediction_edges, side="left")
+    right = np.searchsorted(ends, prediction_edges, side="right")
+    prediction_edges = prediction_edges[known_reference[left] & known_reference[right]]
+    matches = matching_boundaries(reference_edges, prediction_edges)
+    result["boundary_precision"] = [matches, len(prediction_edges)]
+    result["boundary_recall"] = [matches, len(reference_edges)]
     return result
 
 

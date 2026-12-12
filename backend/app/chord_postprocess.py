@@ -94,7 +94,7 @@ def temporal_path(logits, labels, step, beat_events=(), key_segments=(), smoothi
     return path
 
 
-def refine_sevenths(logits, labels, path, chroma, step, beats=(), keys=()):
+def refine_sevenths(logits, labels, path, chroma, step, beats=(), keys=(), *, dominant_focus=False):
     """Reconsider seventh quality within the decoded root and core triad."""
     stable_chroma = median_filter(chroma, size=(5, 1), mode="reflect")
     adjusted = logits.copy()
@@ -110,21 +110,25 @@ def refine_sevenths(logits, labels, path, chroma, step, beats=(), keys=()):
         pitch = NAMES.index(root)
         if quality in SEVENTHS:
             core, intervals, extension = SEVENTHS[quality]
-            candidates.append((index, pitch, intervals, extension))
+            candidates.append((index, pitch, quality, intervals, extension))
         else:
             core = quality
         if core in triads:
             families[index] = 3 * pitch + triads.index(core)
 
     active = families[path]
-    for index, root, intervals, extension in candidates:
+    for index, root, quality, intervals, extension in candidates:
         selected = active == families[index]
         if not selected.any():
             continue
         segment = stable_chroma[selected]
         core = segment[:, (root + np.array(intervals)) % 12].mean(axis=1)
         support = segment[:, (root + extension) % 12] / np.maximum(.10, core)
-        adjusted[selected, index] += 4 * np.clip(support - .38, 0, .60)
+        if dominant_focus:
+            threshold, weight = (.25, 6.) if quality == "7" else (.55, 2.4)
+        else:
+            threshold, weight = .38, 4.
+        adjusted[selected, index] += weight * np.clip(support - threshold, 0, .60)
     proposed = temporal_path(adjusted, labels, step, beats, keys)
     return np.where((active >= 0) & (families[proposed] == active), proposed, path)
 

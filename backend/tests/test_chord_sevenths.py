@@ -43,3 +43,18 @@ def test_electronic_prediction_marks_inference_and_preserves_raw(monkeypatch):
 
     unsmoothed, _ = btc_onnx.predict(None, duration, bass=bass, variant="electronic", chroma=chroma, smooth=False)
     assert unsmoothed == raw
+
+
+def test_dominant_focus_recovers_flat_seventh_and_requires_stronger_major_seventh():
+    labels = ["C", "C:7", "C:maj7", "N"]
+    logits = np.tile([2., 1.65, 1.65, -3.], (48, 1)).astype(np.float32)
+    baseline = np.zeros(48, dtype=np.int16)
+    chroma = np.zeros((48, 12), dtype=np.float32)
+    chroma[:, [0, 4, 7]] = .5
+    chroma[:24, 10] = .175
+    chroma[24:, 11] = .255
+
+    previous = refine_sevenths(logits, labels, baseline, chroma, .093)
+    focused = refine_sevenths(logits, labels, baseline, chroma, .093, dominant_focus=True)
+    assert (previous[2:22] == 0).all() and (previous[26:46] == 2).all()
+    assert (focused[2:22] == 1).all() and (focused[26:46] == 0).all()
