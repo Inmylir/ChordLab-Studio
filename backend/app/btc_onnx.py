@@ -133,7 +133,7 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, var
         }
         model = sources.get(variant, "btc-large")
         matrix, labels = experimental_logits(path, variant != "overlap", harmonic, checkpoint, model)
-        if variant in {"ensemble", "fusion", "electronic"}:
+        if variant in {"ensemble", "fusion", "electronic", "electronic-short"}:
             load_model.cache_clear()
             secondary = "chordnet-2e1d-int8" if variant == "ensemble" else "btc-cl-int8"
             extra, extra_labels = experimental_logits(path, True, harmonic, checkpoint, secondary)
@@ -148,9 +148,10 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, var
     else:
         optimized = winner
     inferred_quality = None
-    if variant == "electronic" and smooth and chroma is not None and len(chroma):
+    if variant in {"electronic", "electronic-short"} and smooth and chroma is not None and len(chroma):
         frames = np.minimum(np.rint(np.arange(limit) * step / STEP).astype(int), len(chroma) - 1)
-        refined = refine_sevenths(matrix, labels, optimized, chroma[frames], step, beats, keys)
+        context = "short" if variant == "electronic-short" else None
+        refined = refine_sevenths(matrix, labels, optimized, chroma[frames], step, beats, keys, context=context)
         inferred_quality = refined != optimized
         optimized = refined
     probabilities = softmax(matrix, axis=1)

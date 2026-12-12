@@ -83,3 +83,25 @@ def test_resolution_needs_audio_evidence_across_keys(root, context):
     assert (corrected[:18] == 1).all()
     assert (corrected[20:] == 2).all()
     assert np.array_equal(refine_sevenths(logits, labels, path, chroma, .093), path)
+
+
+def test_short_engine_is_opt_in_and_preserves_original(monkeypatch):
+    from app.contracts import Options
+
+    assert Options().engine == "auto"
+    variant = Options(engine="electronic-short").engine
+    labels = ["G", "G:7", "C:min", "X", "N"]
+    logits = np.full((40, 5), -5., dtype=np.float32)
+    logits[:20, 0] = 3
+    logits[:20, 1] = -.1
+    logits[20:, 2] = 3
+    chroma = np.zeros((250, 12), dtype=np.float32)
+    chroma[:, [7, 11, 2]] = .4
+    chroma[:, 5] = .26
+    monkeypatch.setattr(btc_onnx, "experimental_logits", lambda *args: (logits.copy(), labels))
+    duration = 40 * btc_onnx.FEATURE_STEP
+    original, _ = btc_onnx.predict(None, duration, variant="electronic", chroma=chroma)
+    optimized, raw = btc_onnx.predict(None, duration, variant=variant, chroma=chroma)
+    assert original[0]["chord"] == raw[0]["chord"] == "G"
+    assert optimized[0]["chord"] == "G7"
+    assert optimized[0]["inferred_fields"]

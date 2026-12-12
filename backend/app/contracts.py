@@ -16,7 +16,8 @@ class Registration(Credentials):
 class Options(BaseModel):
     mode: Literal["quick", "standard", "high"] = "standard"
     smooth: bool = True
-    engine: Literal["auto", "classic", "temporal", "fusion", "electronic", "btc-cl-int8", "chordnet-2e1d-int8", "ensemble"] = "auto"
+    engine: Literal["auto", "classic", "temporal", "fusion", "electronic", "electronic-short",
+                    "btc-cl-int8", "chordnet-2e1d-int8", "ensemble"] = "auto"
     transcribe: bool | None = None
 
 
