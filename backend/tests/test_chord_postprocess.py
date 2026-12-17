@@ -39,3 +39,29 @@ def test_fusion_aligns_enharmonic_spellings_and_retains_unknown():
 
     assert canonical_labels(["C#:min", "F#", "N", "X"]) == ["C#m", "F#", "N", "X"]
     assert canonical_labels(["Db:min", "Gb", "N", "X"]) == ["C#m", "F#", "N", "X"]
+
+
+@pytest.mark.parametrize("size", [1, 108, 109, 153, 162, 163, 401, 475])
+def test_dense_views_share_windows_without_changing_tail_or_time(size):
+    features = np.arange(size, dtype=np.float32)[:, None]
+    starts = []
+
+    def infer(window):
+        starts.append(window[0, 0])
+        return window + np.arange(len(window), dtype=np.float32)[:, None]
+
+    expected = (overlap_logits(features, infer) + overlap_logits(features, infer, hop=18)) * .5
+    expected_windows = set(starts)
+    starts.clear()
+    actual = overlap_logits(features, infer, extra_hop=18)
+    np.testing.assert_array_equal(actual, expected)
+    assert len(starts) == len(expected_windows) and set(starts) == expected_windows
+
+
+def test_triad_pooling_only_shares_same_root_and_core():
+    from app.btc_onnx import triad_evidence
+    labels = ["Db", "C#:maj7", "Db:7", "Db:min", "Db:dim", "F", "X", "N"]
+    scores = np.zeros((3, len(labels)), dtype=np.float32)
+    bonus = triad_evidence(scores, labels)
+    np.testing.assert_allclose(bonus[:, :3], np.log(3))
+    np.testing.assert_array_equal(bonus[:, 3:], 0)

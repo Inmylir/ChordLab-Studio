@@ -14,26 +14,33 @@ SEVENTHS = {
 }
 
 
-def overlap_logits(features, infer, frames=108, hop=54):
-    """Run one window at a time, retaining only its weighted sum and denominator."""
-    if not 1 <= hop <= frames or not len(features):
+def overlap_logits(features, infer, frames=108, hop=54, *, extra_hop=None):
+    """Average normalized overlap-add passes, evaluating each distinct window once."""
+    hops = (hop,) if extra_hop is None else (hop, extra_hop)
+    if not len(features) or any(not 1 <= stride <= frames for stride in hops):
         raise ValueError("Invalid feature window")
     weights = .15 + .85 * np.hanning(frames).astype(np.float32)
-    denominator = np.zeros(len(features), dtype=np.float32)
-    result = None
-    for start in range(0, len(features), hop):
+    windows = {}
+    for view, stride in enumerate(hops):
+        for start in range(0, len(features), stride):
+            windows.setdefault(start, []).append(view)
+            if start + frames >= len(features):
+                break
+    denominator = np.zeros((len(hops), len(features)), dtype=np.float32)
+    sums = None
+    for start, views in sorted(windows.items()):
         window = features[start:start + frames]
         length = len(window)
         padded = np.pad(window, ((0, frames - length), (0, 0)), mode="constant")
         prediction = infer(padded)
-        if result is None:
-            result = np.zeros((len(features), prediction.shape[-1]), dtype=np.float32)
-        result[start:start + length] += prediction[:length] * weights[:length, None]
-        denominator[start:start + length] += weights[:length]
-        if start + length == len(features):
-            break
-    np.divide(result, denominator[:, None], out=result)
-    return result
+        if sums is None:
+            sums = np.zeros((len(hops), len(features), prediction.shape[-1]), dtype=np.float32)
+        contribution = prediction[:length] * weights[:length, None]
+        for view in views:
+            sums[view, start:start + length] += contribution
+            denominator[view, start:start + length] += weights[:length]
+    np.divide(sums, denominator[:, :, None], out=sums)
+    return sums[0] if len(hops) == 1 else sums.mean(axis=0)
 
 
 def lower_penalties(penalties, times, points, cost, tolerance):

@@ -117,6 +117,7 @@ def process_job(job_id, token):
                 "classic": ("btc-large",),
                 "temporal": ("btc-large",),
                 "fusion": ("btc-large", "btc-cl-int8"),
+                "multiview": ("btc-large", "btc-cl-int8"),
                 "electronic": ("btc-large", "btc-cl-int8"),
                 "electronic-short": ("btc-large", "btc-cl-int8"),
                 "ensemble": ("btc-cl-int8", "chordnet-2e1d-int8"),
@@ -131,6 +132,7 @@ def process_job(job_id, token):
                     load_model.cache_clear()
                 versions = {"classic": BTC_VERSION, "temporal": BTC_VERSION + "-temporal",
                             "fusion": "btc-ismir19-btc-cl-int8-fusion",
+                            "multiview": "btc-ismir19-btc-cl-int8-multiview-v1",
                             "electronic": "btc-ismir19-btc-cl-int8-electronic-v1",
                             "electronic-short": "btc-ismir19-btc-cl-int8-short-rc1"}
                 chord_model = versions.get(variant, "chordmini-" + variant)

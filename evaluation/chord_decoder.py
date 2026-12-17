@@ -13,14 +13,15 @@ from zipfile import ZipFile
 
 import mir_eval
 import numpy as np
-from scipy.special import logsumexp, softmax
+from scipy.special import softmax
 
 from app.audio import decode
 from app.btc_onnx import (
-    FEATURE_STEP, FRAME_COUNT, aligned_features, canonical_labels, compose_segments, experimental_logits, load_model, refine_bass,
+    FEATURE_STEP, FRAME_COUNT, aligned_features, canonical_labels, compose_segments, load_model, refine_bass,
+    triad_evidence,
 )
 from app.chord_postprocess import SEVENTHS, blend, overlap_logits, refine_sevenths, temporal_path
-from app.chord_symbols import FLATS, NAMES, QUALITIES, lab_label
+from app.chord_symbols import FLATS, NAMES, lab_label
 from app.chords import STEP, extract
 from app.theory import keys, rhythm
 from benchmark import aggregate, metrics, reference
@@ -30,9 +31,10 @@ from swd_chords import SOURCE_MD5, reference as swd_reference
 
 
 CONTEXT_PROFILES = ("contextual", "short", "guarded")
-PROFILES = {"baseline": 0., "pool_035": .35, "pool_070": .70, "pool_100": 1., "pitch_vote": 0.,
+VIEWS = ("multi1", "multi2", "reverse", "dense", "offset")
+PROFILES = {"baseline": 0., **dict.fromkeys(VIEWS, .35), "pool_035": .35, "pool_070": .70, "pool_100": 1., "pitch_vote": 0.,
             "electronic": 0., "dominant-focus": 0., **dict.fromkeys(CONTEXT_PROFILES, 0.)}
-TONES_BY_QUALITY = {quality: tones for _, tones, quality in QUALITIES.values()}
+
 MIREX_TRACKS = {
     "electra_glider": ("51695f1499c998122c672d0a1a1bbdd40c0aa9c063e7057d42d4a065da00fe14",
                        "eaaf7b2aa87928160cfbfe40b8f428e257ebcba348c50695e13aa89570b2cd20"),
@@ -41,42 +43,26 @@ MIREX_TRACKS = {
 }
 
 
-def triad_evidence(logits, labels):
-    """Share the evidence of extensions with the same root and core pitches."""
-    groups = defaultdict(list)
-    for index, label in enumerate(labels):
-        root, _, quality = label.partition(":")
-        tones = TONES_BY_QUALITY.get(quality or "maj", ())
-        core = tuple(tone for tone in tones if tone < 9)
-        groups[FLATS.get(root, root), core].append(index)
-    bonus = np.zeros_like(logits)
-    for indexes in groups.values():
-        if len(indexes) > 1:
-            values = logits[:, indexes]
-            bonus[:, indexes] = (logsumexp(values, axis=1) - values.max(axis=1))[:, None]
-    return bonus
-
-
-def pitch_votes(features, labels, infer, floor):
+def shifted_votes(features, labels, infer, floor, distance=2):
+    """Translate two CQT views and undo their transpositions in label space."""
     canonical = [(FLATS.get(root, root), quality) for root, _, quality in (item.partition(":") for item in labels)]
     indexes = {symbol: position for position, symbol in enumerate(canonical)}
     votes = []
-    for semitones in (-2, 2):
-        bins = 2 * abs(semitones)
-        if semitones > 0:
-            shifted = np.pad(features[:, :-bins], ((0, 0), (bins, 0)), constant_values=floor)
+    for shift in (-distance, distance):
+        bins = 2 * abs(shift)
+        shifted = np.full_like(features, floor)
+        if shift > 0:
+            shifted[:, bins:] = features[:, :-bins]
         else:
-            shifted = np.pad(features[:, bins:], ((0, 0), (0, bins)), constant_values=floor)
-        order = [indexes[(NAMES[(NAMES.index(root) + semitones) % 12], quality)] if root in NAMES
+            shifted[:, :-bins] = features[:, bins:]
+        order = [indexes[(NAMES[(NAMES.index(root) + shift) % 12], quality)] if root in NAMES
                  else indexes[(root, quality)] for root, quality in canonical]
         votes.append(overlap_logits(shifted, infer, FRAME_COUNT)[:, order])
     return (votes[0] + votes[1]) * .5
 
 
-def analyze(audio, duration, ref, profiles):
-    features = extract(audio, "standard")
-    beats, local_keys = rhythm(features, duration)["beats"], keys(features, duration)[1]
-    model, config = load_model("btc-large")
+def infer_views(audio, name, views):
+    model, config = load_model(name)
     cqt = aligned_features(audio, config, tuning=True)
     labels = config["labels"]
 
@@ -84,13 +70,32 @@ def analyze(audio, duration, ref, profiles):
         return model.run(["logits"], {"features": window[None, ...]})[0][0]
 
     primary = overlap_logits(cqt, infer, FRAME_COUNT)
-    voted = None
-    if "pitch_vote" in profiles:
-        floor = (np.log(1e-6) - config["mean"]) / config["std"]
-        voted = primary * .6 + pitch_votes(cqt, labels, infer, floor) * .4
-    del model, cqt
+    results = {}
+    for view in views:
+        if view == "reverse":
+            results[view] = .75 * primary + .25 * overlap_logits(cqt[::-1], infer, FRAME_COUNT)[::-1]
+        elif view == "dense":
+            results[view] = .5 * primary + .5 * overlap_logits(cqt, infer, FRAME_COUNT, 18)
+        elif view == "offset":
+            padded = np.pad(cqt, ((27, 27), (0, 0)), mode="edge")
+            results[view] = .75 * primary + .25 * overlap_logits(padded, infer, FRAME_COUNT)[27:-27]
+        else:
+            floor = (np.log(1e-6) - config["mean"]) / config["std"]
+            distance = 2 if view == "pitch_vote" else int(view[-1])
+            results[view] = .6 * primary + .4 * shifted_votes(cqt, labels, infer, floor, distance)
     load_model.cache_clear()
-    secondary, other = experimental_logits(audio, True, False, lambda: None, "btc-cl-int8")
+    return labels, primary, results
+
+
+def analyze(audio, duration, ref, profiles):
+    features = extract(audio, "standard")
+    beats, local_keys = rhythm(features, duration)["beats"], keys(features, duration)[1]
+    views = [name for name in profiles if name in VIEWS]
+    labels, primary, multi = infer_views(audio, "btc-large", views + (["pitch_vote"] if "pitch_vote" in profiles else []))
+    other, secondary, extras = infer_views(audio, "btc-cl-int8", views)
+    voted = multi.pop("pitch_vote", None)
+    for profile in multi:
+        multi[profile] = blend(multi[profile], canonical_labels(labels), extras[profile], canonical_labels(other))
     matrix = blend(primary, canonical_labels(labels), secondary, canonical_labels(other))
     matrix = matrix[:int(np.ceil(duration / FEATURE_STEP))]
     bonus = triad_evidence(matrix, labels) if any(PROFILES[profile] for profile in profiles) else 0.
@@ -101,6 +106,9 @@ def analyze(audio, duration, ref, profiles):
     for profile in profiles:
         started = perf_counter()
         evidence = voted if profile == "pitch_vote" else matrix + PROFILES[profile] * bonus
+        if profile in multi:
+            transposed = multi[profile][:len(matrix)]
+            evidence = transposed + PROFILES[profile] * triad_evidence(transposed, labels)
         path = temporal_path(evidence, labels, FEATURE_STEP, beats, local_keys)
         inferred_quality = None
         if profile in {"electronic", "dominant-focus", *CONTEXT_PROFILES}:
@@ -111,6 +119,8 @@ def analyze(audio, duration, ref, profiles):
             inferred_quality = refined != path
             path = refined
         scores = softmax(voted, axis=1) if profile == "pitch_vote" else probabilities
+        if profile in multi:
+            scores = softmax(transposed, axis=1)
         predicted = refine_bass(compose_segments(path, scores, labels, FEATURE_STEP, duration, profile,
                                                  inferred_quality=inferred_quality), features.bass)
         decoder_seconds = perf_counter() - started
@@ -163,6 +173,21 @@ def guitarset(root, scratch, split):
         yield path.stem, duration, reference(annotation, duration)
 
 
+def guitar_solos(root, scratch):
+    # These isolated lead parts omit the backing chords. Test robustness to missing notes separately.
+    with ZipFile(root / "audio_mono-mic.zip") as audio, ZipFile(root / "annotation.zip") as labels:
+        files = sorted(n for n in audio.namelist() if re.fullmatch(r"0[0-5]_[^/]+_solo_mic[.]wav", n))
+        if len(files) != 180:
+            raise ValueError("Expected all 180 GuitarSet solo recordings")
+        for name in files:
+            source = scratch.with_name("solo.wav")
+            annotation = scratch.with_name("solo.jams")
+            source.write_bytes(audio.read(name))
+            annotation.write_bytes(labels.read(name.removesuffix("_mic.wav") + ".jams"))
+            duration = decode(source, scratch, 1800)
+            yield Path(name).stem, duration, reference(annotation, duration)
+
+
 def winterreise(archive, scratch):
     with archive.open("rb") as stream:
         if file_digest(stream, "md5").hexdigest() != SOURCE_MD5:
@@ -203,9 +228,9 @@ def mirex(root, scratch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
-    parser.add_argument("--split", choices=("development", "held-out", "winterreise", "mirex", "producer",
+    parser.add_argument("--split", choices=("development", "held-out", "solo", "winterreise", "mirex", "producer",
                                             "electronic-dev", "electronic-held-out"), required=True)
-    defaults = tuple(profile for profile in PROFILES if profile not in {"dominant-focus", *CONTEXT_PROFILES})
+    defaults = tuple(profile for profile in PROFILES if profile not in {*VIEWS, "dominant-focus", *CONTEXT_PROFILES})
     parser.add_argument("--profiles", nargs="+", choices=tuple(PROFILES), default=defaults)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -215,6 +240,8 @@ def main():
         wav = Path(directory) / "decoded.wav"
         if args.split == "mirex":
             tracks = mirex(args.dataset, wav)
+        elif args.split == "solo":
+            tracks = guitar_solos(args.dataset, wav)
         elif args.split == "winterreise":
             tracks = winterreise(args.dataset, wav)
         elif args.split.startswith("electronic-"):

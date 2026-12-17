@@ -170,3 +170,24 @@ REAPER 7.86 实际导入同一份 Type 1 文件，识别 1 个 MIDI 媒体项和
 四首带作者工程或乐谱的完整电子编配增加了第二轮留出对照。属七候选在合成留出集改善，两项主要指标在完整编配上持平或下降，未部署。[整曲结果、参考覆盖率与复现](docs/PRODUCER-DOMINANT-SEVENTHS.md)
 
 18 首 mshoxxDB 原始电子混音的首轮独立测试中，整体三和弦误报率从 13.09% 降至 11.77%，属七召回率从 56.01% 降至 55.25%。完整混音共 61 分钟，MIDI 推导标签覆盖 22.90%。[分根音结果与后续诊断](docs/MSHOXX-SEVENTHS.md)
+
+## v0.2.13 多窗口融合
+
+2026-12-17。在 GuitarSet 演奏者 00 的 30 条伴奏上比较低音、和弦模板、升降调、时间反转、窗口偏移、密集窗口和调音修正。以开发集 Major/Minor WCSR 选择 dense（86.84% → 87.26%）。两个分类器各自在 108 帧长的上下文上，以 54 和 18 帧为步长执行加权重叠，等权平均两种输出。共享相同输入窗口的推理。沿用 BTC 与 BTC-CL INT8 的融合权重。时序平滑开启时，同根且三和弦核心一致的标签共享 0.35 倍的证据增量。分数保留原融合输出的未校准 softmax。
+
+| 数据 | 条数 | WCSR 原版 → 多窗口 | 完整标签原版 → 多窗口 | 三和弦误报七和弦原版 → 多窗口 |
+|---|---:|---:|---:|---:|
+| GuitarSet 01–05 伴奏 | 150 | 77.37% → 77.51% | 62.390% → 62.392% | 13.43% → 13.63% |
+| SWD 两版声乐与钢琴 | 48 | 74.23% → 74.52% | 48.12% → 48.26% | 5.96% → 6.02% |
+| MIREX 混音 | 2 | 71.19% → 71.27% | 39.26% → 39.28% | 3.14% → 3.44% |
+| 作者编配 | 4 | 80.92% → 81.00% | 63.95% → 64.02% | 1.92% → 1.92% |
+| mshoxxDB | 18 | 87.05% → 87.11% | 66.01% → 66.13% | 6.09% → 5.91% |
+| 电子合成留出 | 24 | 98.608% → 98.605% | 62.79% → 62.99% | 7.39% → 7.54% |
+
+同一批音频逐曲对照，未删除片段。作者编配与 mshoxxDB 的参考覆盖率分别为 56.82% 与 22.90%，未标注区间为 X。mshoxxDB 属七严格召回从 32.15% 降到 28.91%。这些历史划分用于回归，不能证明首次独立验收达到 80%。另取 GuitarSet 全部 180 段独奏录音做缺失伴奏压力测试，以预定和弦为参照，WCSR 12.44% → 12.62%。独奏实际可能仅包含单音，和伴奏共享曲目，单列报告。保留默认融合引擎。开发机同一 22.32 秒录音上预热后一次和弦推理耗时约 0.62 秒和 0.83 秒，不代表生产耗时。
+
+[逐曲指标](evaluation/results/multiview.csv) 和 [分子、分母、模型校验及其他候选](evaluation/results/multiview.json)。标准模式、平滑开启。沿用原数据目录、依赖与清单，设置 PYTHONPATH=backend，运行下列命令。split 可取 held-out、winterreise、mirex、producer、electronic-held-out 或 solo。solo 目录须包含 GuitarSet 的 audio_mono-mic.zip 和 annotation.zip。producer 输入为对应语料的清单文件。
+
+```bash
+PYTHONPATH=backend OPENBLAS_NUM_THREADS=1 CHORDLAB_MODEL_THREADS=1 python evaluation/chord_decoder.py "$dataset" --split "$split" --profiles baseline dense --output "benchmark-local/recheck-$split.json"
+```

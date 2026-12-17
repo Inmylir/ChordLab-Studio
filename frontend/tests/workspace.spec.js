@@ -8,17 +8,18 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   page.on('pageerror',err=>errors.push(err.message));
   await page.addInitScript(() => {
     const Context=window.AudioContext || window.webkitAudioContext;
-    const create=Context.prototype.createOscillator;
+    const create=Context.prototype.createBufferSource;
     const connect=AudioNode.prototype.connect;
     window.previewStarts=[];
-    Context.prototype.createOscillator=function () {
-      const oscillator=create.call(this);
-      const start=oscillator.start.bind(oscillator);
-      oscillator.start=at=>{
-        start(at);
-        window.previewStarts.push({hz:oscillator.frequency.value,at});
+    Context.prototype.createBufferSource=function () {
+      const source=create.call(this);
+      const start=source.start.bind(source);
+      source.start=(at, offset, duration)=>{
+        start(at, offset, duration);
+        const first=Math.round(source.buffer.duration)===39 ? 48 : 40;
+        window.previewStarts.push({pitch:first+offset+12*Math.log2(source.playbackRate.value),at,first});
       };
-      return oscillator;
+      return source;
     };
     AudioNode.prototype.connect=function (node,...ports) {
       if (node===this.context.destination) {
@@ -30,6 +31,7 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
       return connect.call(this,node,...ports);
     };
   });
+  if (info.project.name==='Chromium desktop') await page.addInitScript(()=>localStorage.setItem('chordlab-engine','multiview'));
   await page.goto('/');
   await expect(page.getByText('By Inmylir',{exact:true})).toBeVisible();
   await expect(page.getByLabel('密码')).toHaveCount(0);
@@ -53,8 +55,12 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   await expect(timeline).toBeVisible({timeout:130000});
   await expect(page.getByLabel('MIDI 钢琴卷帘')).toBeVisible();
   const id=new URL(page.url()).hash.split('/')[1];
-  const raw=await page.request.get('/api/v1/analysis/'+id+'/chords?source=raw');
-  const chords=(await raw.json()).items;
+  if (info.project.name==='Chromium desktop') {
+    const job=await (await page.request.get('/api/v1/analysis/'+id)).json();
+    expect(job.options.engine).toBe('multiview');
+  }
+  const initial=await page.request.get('/api/v1/analysis/'+id+'/chords?source=edited');
+  const chords=(await initial.json()).items;
   expect(chords.length).toBeGreaterThan(2);
   const audio=await page.request.get('/api/v1/analysis/'+id+'/audio',{headers:{Range:'bytes=0-2047'}});
   expect(audio.status()).toBe(206);
@@ -131,11 +137,11 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   expect(usesGAsBass(await pitches(guitar))).toBe(true);
   const preview=page.getByRole('button',{name:'试听和弦'});
   const nativePosition=await page.locator('audio').evaluate(node=>node.currentTime);
-  const listen=async (diagram, harmonics, start=()=>preview.click()) => {
+  const listen=async (diagram, first, start=()=>preview.click()) => {
     const notes=await pitches(diagram);
     await page.evaluate(()=>{window.previewStarts=[];});
     await start();
-    await expect.poll(()=>page.evaluate(()=>window.previewStarts.length)).toBe(notes.length*harmonics);
+    await expect.poll(()=>page.evaluate(()=>window.previewStarts.length)).toBe(notes.length);
     const playing=await page.evaluate(async () => {
       const analyser=window.previewSignal;
       const samples=new Float32Array(analyser.fftSize);
@@ -148,12 +154,12 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
       return false;
     });
     expect(playing).toBe(true);
-    const oscillators=await page.evaluate(()=>window.previewStarts);
-    const fundamentals=oscillators.filter((_,i)=>i%harmonics===0);
-    expect(fundamentals.map(note=>Math.round(69+12*Math.log2(note.hz/440))).sort((a,b)=>a-b)).toEqual(notes.sort((a,b)=>a-b));
-    return fundamentals.map(note=>note.at-fundamentals[0].at);
+    const recorded=await page.evaluate(()=>window.previewStarts);
+    expect(recorded.every(note=>note.first===first)).toBe(true);
+    expect(recorded.map(note=>Math.round(note.pitch)).sort((a,b)=>a-b)).toEqual(notes.sort((a,b)=>a-b));
+    return recorded.map(note=>note.at-recorded[0].at);
   };
-  const strum=await listen(guitar,6);
+  const strum=await listen(guitar,40);
   expect(strum[1]).toBeCloseTo(.024,5);
   expect(strum.at(-1)).toBeGreaterThan(strum[1]);
   await page.getByLabel('指法乐器').selectOption('piano');
@@ -167,7 +173,7 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   expect(spread).not.toEqual(close);
   await voicing.selectOption('high');
   expect(usesGAsBass(await pitches(piano))).toBe(true);
-  expect(await listen(piano,5)).toEqual(Array((await pitches(piano)).length).fill(0));
+  expect(await listen(piano,48)).toEqual(Array((await pitches(piano)).length).fill(0));
   expect(await page.locator('audio').evaluate(node=>({position:node.currentTime,paused:node.paused})))
     .toEqual({position:nativePosition,paused:true});
   const timelineSwitch=page.getByRole('button',{name:'色块试听'});
@@ -189,7 +195,7 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   await expect(timelineSwitch).toHaveAttribute('aria-pressed','true');
   await hit(105);
   expect(await starts()).toBe(0);
-  const keys=await listen(piano,5,async()=>{
+  const keys=await listen(piano,48,async()=>{
     await page.getByLabel('跳到和弦').selectOption(String(target-1));
     await hit(45);
   });
@@ -197,7 +203,7 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   await movedToChord();
   await page.getByLabel('指法乐器').selectOption('guitar');
   await expect(voicing).toHaveValue('1');
-  const strings=await listen(guitar,6,()=>hit(45));
+  const strings=await listen(guitar,40,()=>hit(45));
   expect(strings[1]).toBeCloseTo(.024,5);
   await movedToChord();
   await expect(page.getByRole('button',{name:'播放',exact:true})).toBeVisible();

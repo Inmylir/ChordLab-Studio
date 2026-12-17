@@ -1,0 +1,17 @@
+ChordLab Studio · 和弦试听 / Chord preview samples
+
+Piano — Salamander Grand Piano V2, Yamaha C5, recorded by Alexander Holm.
+https://github.com/Tonejs/audio/tree/master/salamander
+Creative Commons Attribution 3.0
+https://creativecommons.org/licenses/by/3.0/
+
+Steel-string guitar — FluidR3 GM by Frank Wen and contributors,
+rendered for MIDI.js Soundfonts by Gleitz and contributors.
+https://github.com/gleitz/midi-js-soundfonts
+https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/acoustic_guitar_steel-mp3.js
+Creative Commons Attribution 3.0 US
+https://creativecommons.org/licenses/by/3.0/us/
+
+ChordLab selected individual notes, trimmed silence and tails, adjusted levels,
+applied fades, and packed the stereo samples into MP3 banks for local playback.
+试听使用截取、调平、淡出的立体声单音，按指法进行移调与混音。

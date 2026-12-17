@@ -8,7 +8,7 @@ from pathlib import Path
 
 import librosa
 import numpy as np
-from scipy.special import softmax
+from scipy.special import logsumexp, softmax
 import soundfile as sf
 
 from .audio import RATE
@@ -100,13 +100,30 @@ def aligned_features(path, config, tuning=False, harmonic=False, checkpoint=lamb
     return np.concatenate(matrices)
 
 
-def experimental_logits(path, tuning, harmonic, checkpoint, model="btc-large"):
+def triad_evidence(logits, labels):
+    """Pool competing extensions that share the same root and core pitches."""
+    groups = {}
+    for index, label in enumerate(labels):
+        root, _, quality = label.partition(":")
+        tones = QUALITIES[SUFFIXES[quality or "maj"]][1] if root not in {"N", "X"} else ()
+        core = tuple(tone for tone in tones if tone < 9)
+        groups.setdefault((FLATS.get(root, root), core), []).append(index)
+    bonus = np.zeros_like(logits)
+    for indexes in groups.values():
+        if len(indexes) > 1:
+            values = logits[:, indexes]
+            bonus[:, indexes] = (logsumexp(values, axis=1) - values.max(axis=1))[:, None]
+    return bonus
+
+
+def experimental_logits(path, tuning, harmonic, checkpoint, model="btc-large", *, multiview=False):
     network, config = load_model(model)
     features = aligned_features(path, config, tuning, harmonic, checkpoint)
     def infer(window):
         checkpoint()
         return network.run(["logits"], {"features": window[None, ...]})[0][0]
-    return overlap_logits(features, infer, FRAME_COUNT), config["labels"]
+    matrix = overlap_logits(features, infer, FRAME_COUNT, extra_hop=18 if multiview else None)
+    return matrix, config["labels"]
 
 
 def display(symbol):
@@ -132,11 +149,12 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, var
             "chordnet-2e1d-int8": "chordnet-2e1d-int8", "ensemble": "btc-cl-int8",
         }
         model = sources.get(variant, "btc-large")
-        matrix, labels = experimental_logits(path, variant != "overlap", harmonic, checkpoint, model)
-        if variant in {"ensemble", "fusion", "electronic", "electronic-short"}:
+        options = {"multiview": True} if variant == "multiview" else {}
+        matrix, labels = experimental_logits(path, variant != "overlap", harmonic, checkpoint, model, **options)
+        if variant in {"ensemble", "fusion", "multiview", "electronic", "electronic-short"}:
             load_model.cache_clear()
             secondary = "chordnet-2e1d-int8" if variant == "ensemble" else "btc-cl-int8"
-            extra, extra_labels = experimental_logits(path, True, harmonic, checkpoint, secondary)
+            extra, extra_labels = experimental_logits(path, True, harmonic, checkpoint, secondary, **options)
             matrix = blend(matrix, canonical_labels(labels), extra, canonical_labels(extra_labels))
             del extra
         step = FEATURE_STEP
@@ -144,7 +162,9 @@ def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, var
     matrix = matrix[:limit]
     winner = matrix.argmax(axis=1)
     if smooth and variant not in {"classic", "overlap", "tuned"}:
-        optimized = temporal_path(matrix, labels, step, beats, keys)
+        evidence = matrix + .35 * triad_evidence(matrix, labels) if variant == "multiview" else matrix
+        optimized = temporal_path(evidence, labels, step, beats, keys)
+        del evidence
     else:
         optimized = winner
     inferred_quality = None

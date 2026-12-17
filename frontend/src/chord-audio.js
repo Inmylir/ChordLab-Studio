@@ -1,41 +1,49 @@
 import {useEffect, useRef, useState} from 'react';
+import piano from './voicing/piano.mp3';
+import guitar from './voicing/guitar.mp3';
 
-const timbres = {
-  piano: {
-    attack: .009, spacing: 0, stretch: .00035,
-    partials: [[1, 1, .48], [2, .48, .29], [3, .26, .19], [4, .16, .13], [6, .08, .09]],
-  },
-  guitar: {
-    attack: .003, spacing: .024, stretch: 0,
-    partials: [[1, 1, .31], [2, .62, .23], [3, .11, .14], [4, .26, .09], [5, .17, .07], [7, .08, .045]],
-  },
+// Each stereo recording occupies three seconds. Adjacent keys use the closest
+// recording so pitch shifting stays within a semitone across all fingerings.
+const voices = {
+  piano: {url: piano, first: 48, spacing: 0, sustain: 1.75},
+  guitar: {url: guitar, first: 40, spacing: .024, sustain: 1.30},
 };
 
-function strike(context, output, pitch, at, voice, release) {
-  const fundamental = 440 * 2 ** ((pitch - 69) / 12);
-  for (const [harmonic, level, decay] of voice.partials) {
-    const tone = context.createOscillator();
-    const envelope = context.createGain();
-    tone.frequency.value = fundamental * harmonic * Math.sqrt(1 + voice.stretch * (harmonic ** 2 - 1));
-    envelope.gain.setValueAtTime(0, at);
-    envelope.gain.linearRampToValueAtTime(level, at + voice.attack);
-    envelope.gain.exponentialRampToValueAtTime(level * .2, at + voice.attack + decay);
-    envelope.gain.exponentialRampToValueAtTime(.001, at + voice.attack + 2.5 * decay);
-    envelope.gain.linearRampToValueAtTime(0, at + voice.attack + 2.5 * decay + .015);
-    tone.connect(envelope);
-    envelope.connect(output);
-    tone.onended = () => {tone.disconnect(); envelope.disconnect(); release();};
-    tone.start(at);
-    tone.stop(at + voice.attack + 2.5 * decay + .02);
-  }
+async function decode(context, voice) {
+  const response = await fetch(voice.url);
+  if (!response.ok) throw new Error('Sample unavailable');
+  return context.decodeAudioData(await response.arrayBuffer());
+}
+
+function strike(context, mix, buffer, voice, pitch, at, release) {
+  const index = Math.max(0, Math.min(Math.round(buffer.duration / 3) - 1, Math.round((pitch - voice.first) / 3)));
+  const semitones = pitch - (voice.first + index * 3);
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = 2 ** (semitones / 12);
+  const envelope = context.createGain();
+  const end = at + 2.88 / source.playbackRate.value;
+  envelope.gain.setValueAtTime(1, at + voice.sustain);
+  envelope.gain.exponentialRampToValueAtTime(.001, end);
+  source.connect(envelope);
+  envelope.connect(mix);
+  source.onended = () => {
+    source.disconnect();
+    envelope.disconnect();
+    release();
+  };
+  source.start(at, index * 3, 2.89);
+  source.stop(end);
 }
 
 export function useChordPreview(volume) {
   const engine = useRef(null), output = useRef(null), click = useRef(0);
+  const samples = useRef(new Map());
   const [failed, setFailed] = useState(false);
 
   useEffect(() => () => {
     click.current++;
+    samples.current.clear();
     engine.current?.close().catch(() => {});
     engine.current = null;
     output.current = null;
@@ -46,23 +54,31 @@ export function useChordPreview(volume) {
     try {
       const Context = window.AudioContext || window.webkitAudioContext;
       const context = engine.current ??= new Context();
+      const voice = voices[instrument];
       if (context.state !== 'running') await context.resume();
       if (click.current !== request) return;
-
-      const at = context.currentTime + .01;
-      output.current?.gain.setTargetAtTime(0, context.currentTime, .004);
+      output.current?.gain.setTargetAtTime(0, context.currentTime, .012);
+      if (!samples.current.has(instrument)) {
+        const pending = decode(context, voice).catch(error => {
+          if (samples.current.get(instrument) === pending) samples.current.delete(instrument);
+          throw error;
+        });
+        samples.current.set(instrument, pending);
+      }
+      const buffer = await samples.current.get(instrument);
+      if (click.current !== request) return;
+      const at = context.currentTime + .012;
       const mix = context.createGain();
-      mix.gain.value = .16 * volume / Math.sqrt(pitches.length);
+      mix.gain.value = .49 * volume / Math.sqrt(pitches.length);
       mix.connect(context.destination);
       output.current = mix;
-      const voice = timbres[instrument];
-      let partials = pitches.length * voice.partials.length;
+      let remaining = pitches.length;
       function release() {
-        if (--partials) return;
+        if (--remaining) return;
         mix.disconnect();
         if (output.current === mix) output.current = null;
       }
-      pitches.forEach((pitch, index) => strike(context, mix, pitch, at + index * voice.spacing, voice, release));
+      pitches.forEach((pitch, index) => strike(context, mix, buffer, voice, pitch, at + index * voice.spacing, release));
       setFailed(false);
     } catch {
       if (click.current === request) setFailed(true);

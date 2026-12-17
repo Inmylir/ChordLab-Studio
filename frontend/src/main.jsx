@@ -6,6 +6,7 @@ import {api, download, uploadFile} from './api';
 import {Workspace} from './workspace';
 import {PublicAnalysis, RecentMusic} from './public';
 import {VideoImportForm, VideoImportStatus} from './video';
+import credits from './voicing/credits.txt?url&no-inline';
 import './styles.css';
 
 const stages = {
@@ -292,6 +293,7 @@ function App() {
                 {(caps?.chord_engines ?? ['auto']).map(key=><option key={key} value={key}>
                   {({auto:t('自动（推荐）','Auto (recommended)'),classic:t('原版 BTC','Original BTC'),
                     temporal:t('BTC 时序优化','BTC temporal'),fusion:t('BTC + BTC-CL 融合','BTC + BTC-CL fusion'),
+                    multiview:t('多窗口融合（较慢）','Multi-window fusion (slower)'),
                     electronic:t('电子音乐 · 七和弦增强','Electronic · Seventh chords'),
                     'electronic-short':t('电子音乐 · 短属七（实验）','Electronic · Short dominant 7ths (experimental)'),
                     ensemble:t('ChordMini 双模型（实验）','ChordMini ensemble (experimental)')})[key] ?? key}
@@ -299,6 +301,7 @@ function App() {
               <label className="check-label"><input type="checkbox" checked={smooth} onChange={e => setSmooth(e.target.checked)}/>{t('启用和弦时序平滑','Smooth chord boundaries')}</label>
               <label>{t('升降号偏好','Accidental spelling')}<select value={enharmonic} onChange={e => setEnharmonic(e.target.value)}><option value="sharp">♯</option><option value="flat">♭</option></select></label>
               <label>{t('默认播放速度','Default speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,2].map(v => <option key={v}>{v}</option>)}</select></label>
+              <a className="subtle" href={credits} target="_blank" rel="noopener noreferrer">{t('钢琴与吉他采样来源','Piano and guitar sample credits')}</a>
             </section>
             <section className="panel settings-panel"><h2><ShieldCheck size={19}/>{t('数据保留','Data retention')}</h2>
               {user && !user.guest ? <form onSubmit={saveRetention}><label>{t('分析保留天数','Keep analyses for (days)')}<input name="days" type="number" min="1" max="365" defaultValue={user.retention_days}/></label><button className="secondary">{t('保存','Save')}</button></form> : <p className="subtle">{t('访客项目保留 24 小时，历史记录仅在此浏览器可用。','Guest projects are kept for 24 hours. History is available in this browser.')}</p>}
