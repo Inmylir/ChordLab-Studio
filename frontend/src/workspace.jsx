@@ -126,6 +126,10 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
       setView(next);setChord(null);
     } catch (e) {notify(e);}
   }
+  function previewChord(symbol, idx) {
+    if (!playing) setChord(idx);
+    fingering.playChord(symbol);
+  }
   function selectChord(idx) {setChord(playing ? null : idx);seek(chords[idx].start);}
   function changeChords(rows) {chordEd.change([...rows].sort((a,b)=>a.start-b.start));}
   function changeChord(idx,fields) {changeChords(chords.map((c,i)=>i===idx?{...c,...fields}:c));}
@@ -235,6 +239,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
       <section className="center-desk">
         <section className="panel timeline-panel"><div className="strip"><h2><Waves size={16}/>{t('音频时间轴','Audio timeline')}</h2>
           <div className="inline-wrap timeline-tools"><button type="button" className={'icon-button timeline-audition'+(timelineAudition?' on':'')}
+            title={timelineAudition?t('只试听，不改变播放位置','Preview without seeking'):t('单击跳转，双击循环','Click to seek, double-click to loop')}
             aria-pressed={timelineAudition} onClick={()=>setTimelineAudition(value=>!value)}>
             {timelineAudition?<Volume2 size={16} aria-hidden="true"/>:<VolumeX size={16} aria-hidden="true"/>}{t('色块试听','Chord preview')}
           </button>{!readOnly && <select value={view} aria-label={t('和弦来源','Chord source')} onChange={e=>viewChange(e.target.value)}>
@@ -244,7 +249,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
             <button className={'icon-button'+(follow?' on':'')} aria-label={t('跟随播放','Follow playhead')} aria-pressed={follow} onClick={()=>setFollow(!follow)}><Target size={17}/></button></div></div>
           <Timeline start={viewStart} span={span} {...{currentChord,subscribePosition,chords,beats,loop,t}} wave={readOnly?null:wave}
             keys={job.keys ?? empty} sections={job.structure ?? empty}
-            selected={index} seek={p=>{seek(p);setChord(null);}} onChord={selectChord} onPreview={timelineAudition?fingering.playChord:undefined}
+            selected={index} seek={p=>{seek(p);setChord(null);}} onChord={selectChord} onPreview={timelineAudition?previewChord:undefined}
             onBoundary={(idx,edge,value)=>changeChord(idx,{[edge]:rounded(clamp(value,0,duration))})} onLoop={playback.setLoop}
             onHover={setHover} edit={!readOnly && view==='edited'} pref={enharmonic} pan={delta=>pan(viewStart+delta)}/>
           <div className="scrollbar">

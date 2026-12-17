@@ -291,7 +291,9 @@ function App() {
               <label>{t('默认分析模式','Default mode')}<select value={mode} onChange={e => setMode(e.target.value)}>{modes.map(m => <option key={m.id} value={m.id}>{m.title[lang]}</option>)}</select></label>
               <label>{t('和弦识别引擎','Chord engine')}<select value={(caps?.chord_engines ?? ['auto']).includes(engine) ? engine : 'auto'} onChange={e=>setEngine(e.target.value)}>
                 {(caps?.chord_engines ?? ['auto']).map(key=><option key={key} value={key}>
-                  {({auto:t('自动（推荐）','Auto (recommended)'),classic:t('原版 BTC','Original BTC'),
+                  {({auto:mode==='quick'?t('自动（轻量识别）','Auto (lightweight)'):
+                      caps?.chord_engines?.includes('multiview')?t('自动（多窗口融合）','Auto (multi-window fusion)'):t('自动','Auto'),
+                    classic:t('原版 BTC','Original BTC'),
                     temporal:t('BTC 时序优化','BTC temporal'),fusion:t('BTC + BTC-CL 融合','BTC + BTC-CL fusion'),
                     multiview:t('多窗口融合（较慢）','Multi-window fusion (slower)'),
                     electronic:t('电子音乐 · 七和弦增强','Electronic · Seventh chords'),

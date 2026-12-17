@@ -28,10 +28,10 @@ from .media_policy import RESERVE_BYTES
 from .separation import MAX_SECONDS as STEM_MAX_SECONDS, available as separation_available
 from .uploads import owned_upload
 from .uploads import router as upload_router
-from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
+from .worker import ACTIVE, HEARTBEAT, MULTIVIEW_MODEL, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.2.13"
+VERSION = "0.2.14"
 ANALYSIS_REVISION = "0.1.4"
 MIDI_ANALYSIS_REVISION = "0.1.5"
 
@@ -236,6 +236,8 @@ def job_options(body, transcribe=None):
 
 def fingerprint(options):
     revision = MIDI_ANALYSIS_REVISION if options.get("transcribe") else ANALYSIS_REVISION
+    if options.get("engine", "auto") == "auto" and options.get("mode") != "quick":
+        revision += ":" + default_chord_model(chord_engines())
     return sha256(json.dumps([revision, options], sort_keys=True).encode()).hexdigest()
 
 
@@ -588,14 +590,18 @@ def chord_engines():
     return engines
 
 
+def default_chord_model(engines):
+    if "multiview" in engines:
+        return MULTIVIEW_MODEL
+    if "temporal" in engines:
+        return "btc-large-ismir19-onnx-temporal"
+    return "chordlab-chroma-1.1"
+
+
 @api.get("/system/capabilities")
 def capabilities(db=Depends(db_session)):
     engines = chord_engines()
-    chord_engine = "chordlab-chroma-1.1"
-    if "temporal" in engines:
-        chord_engine = "btc-large-ismir19-onnx-temporal"
-    if "fusion" in engines:
-        chord_engine = "btc-ismir19-btc-cl-int8-fusion"
+    chord_engine = default_chord_model(engines)
     return {"max_bytes": limit_value(db, "upload_bytes", DEFAULT_MAX_BYTES),
             "max_seconds": limit_value(db, "duration", DEFAULT_MAX_SECONDS), "chunk_bytes": CHUNK,
             "modes": ["quick", "standard", "high"], "chord_engine": chord_engine, "chord_engines": engines,

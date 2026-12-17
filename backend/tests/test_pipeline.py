@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.audio import RATE, decode, run_ffmpeg
 from app.auth import PASSWORDS
 from app.db import CHUNK, Job, ROOT, User, engine
-from app.main import API, app
+from app.main import API, app, fingerprint
 from app.worker import claim, process_job
 
 
@@ -121,6 +121,21 @@ def midi_from_response(client, endpoint, options):
     return response.json()["url"]
 
 
+@pytest.mark.parametrize("mode", ["standard", "high"])
+@pytest.mark.parametrize("transcribe", [True, False])
+def test_auto_cache_tracks_model_availability(monkeypatch, mode, transcribe):
+    import app.main as main
+    opts = dict(engine="auto", mode=mode, transcribe=transcribe, smooth=True)
+    stable = [dict(opts, engine="fusion"), dict(opts, mode="quick")]
+    monkeypatch.setattr(main, "chord_engines", lambda: ["auto", "temporal"])
+    fallback = fingerprint(opts)
+    before = list(map(fingerprint, stable))
+    monkeypatch.setattr(main, "chord_engines", lambda: ["auto", "temporal", "fusion", "multiview"])
+    assert fingerprint(opts) != fallback
+    assert before == list(map(fingerprint, stable))
+    assert main.default_chord_model(main.chord_engines()) == "btc-ismir19-btc-cl-int8-multiview-v1"
+
+
 def test_analysis_real_dsp_and_access(client, samples):
     uploaded = upload(client, samples / "test.wav")
     body = {"upload_id":uploaded["id"],"mode":"standard","transcribe":True}
@@ -136,6 +151,9 @@ def test_analysis_real_dsp_and_access(client, samples):
     assert summary["state"] == "complete", summary
     assert summary["midi_state"] == "completed", summary
     assert summary["models"]["midi_decoder"] == "sample-clock-v1:general"
+    caps = client.get(API + "/system/capabilities").json()
+    if "multiview" in caps["chord_engines"]:
+        assert caps["chord_engine"] == summary["models"]["chord"] == "btc-ismir19-btc-cl-int8-multiview-v1"
     assert summary["duration"] == 16
     assert summary["rhythm"]["bpm"]
     assert len(summary["keys"]) == 1 and "confidence" in summary["key"]

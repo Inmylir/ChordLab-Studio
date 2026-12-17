@@ -25,6 +25,7 @@ LEASE_SECONDS = 60
 LOG = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
 HEARTBEAT = "worker_heartbeat"
+MULTIVIEW_MODEL = "btc-ismir19-btc-cl-int8-multiview-v1"
 
 
 def claim():
@@ -111,8 +112,8 @@ def process_job(job_id, token):
             wanted = options.get("engine", "auto")
             variant = wanted
             if wanted == "auto":
-                can_fuse = options["mode"] == "standard" and available("btc-large") and available("btc-cl-int8")
-                variant = "fusion" if can_fuse else "temporal"
+                can_fuse = options["mode"] != "quick" and available("btc-large") and available("btc-cl-int8")
+                variant = "multiview" if can_fuse else "temporal"
             required = {
                 "classic": ("btc-large",),
                 "temporal": ("btc-large",),
@@ -132,7 +133,7 @@ def process_job(job_id, token):
                     load_model.cache_clear()
                 versions = {"classic": BTC_VERSION, "temporal": BTC_VERSION + "-temporal",
                             "fusion": "btc-ismir19-btc-cl-int8-fusion",
-                            "multiview": "btc-ismir19-btc-cl-int8-multiview-v1",
+                            "multiview": MULTIVIEW_MODEL,
                             "electronic": "btc-ismir19-btc-cl-int8-electronic-v1",
                             "electronic-short": "btc-ismir19-btc-cl-int8-short-rc1"}
                 chord_model = versions.get(variant, "chordmini-" + variant)

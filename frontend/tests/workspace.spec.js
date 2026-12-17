@@ -31,7 +31,6 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
       return connect.call(this,node,...ports);
     };
   });
-  if (info.project.name==='Chromium desktop') await page.addInitScript(()=>localStorage.setItem('chordlab-engine','multiview'));
   await page.goto('/');
   await expect(page.getByText('By Inmylir',{exact:true})).toBeVisible();
   await expect(page.getByLabel('密码')).toHaveCount(0);
@@ -57,7 +56,9 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   const id=new URL(page.url()).hash.split('/')[1];
   if (info.project.name==='Chromium desktop') {
     const job=await (await page.request.get('/api/v1/analysis/'+id)).json();
-    expect(job.options.engine).toBe('multiview');
+    expect(job.options.engine).toBe('auto');
+    const caps=await (await page.request.get('/api/v1/system/capabilities')).json();
+    if (caps.chord_engines.includes('multiview')) expect(job.models.chord).toBe('btc-ismir19-btc-cl-int8-multiview-v1');
   }
   const initial=await page.request.get('/api/v1/analysis/'+id+'/chords?source=edited');
   const chords=(await initial.json()).items;
@@ -123,6 +124,14 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
     const [wave,piano] = await lines();
     return wave >= 0 && piano >= 0 && Math.abs(wave-piano) <= 1;
   }).toBe(true);
+  for (const [symbol,fret,notes,span] of [['F',1,[41,48,53,57,60,65],'6 至 1'],['Bm',2,[47,54,59,62,66],'5 至 1']]) {
+    await page.getByLabel('编辑和弦').fill(symbol);
+    await page.getByRole('button',{name:'应用编辑'}).click();
+    const svg=page.getByRole('img',{name:symbol+' 吉他指法',exact:true});
+    await expect(svg.locator('[data-barre]')).toHaveAttribute('data-barre',String(fret));
+    await expect(page.locator('.barre-help')).toContainText(span);
+    expect(await svg.locator('[data-pitch]').evaluateAll(nodes=>nodes.map(n=>Number(n.dataset.pitch)))).toEqual(notes);
+  }
   await page.getByLabel('编辑和弦').fill('Cm7/G');
   await page.getByRole('button',{name:'应用编辑'}).click();
   await expect(page.getByRole('img',{name:'Cm7/G 吉他指法'})).toBeVisible();
@@ -195,23 +204,44 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   await expect(timelineSwitch).toHaveAttribute('aria-pressed','true');
   await hit(105);
   expect(await starts()).toBe(0);
-  const keys=await listen(piano,48,async()=>{
-    await page.getByLabel('跳到和弦').selectOption(String(target-1));
-    await hit(45);
-  });
+  const position=page.getByLabel('播放位置');
+  const parked=await position.inputValue();
+  expect(Math.abs(+parked-chords[target].start)).toBeGreaterThan(.15);
+  const keys=await listen(piano,48,()=>hit(45));
   expect(keys).toEqual(Array(keys.length).fill(0));
-  await movedToChord();
+  expect(await position.inputValue()).toBe(parked);
   await page.getByLabel('指法乐器').selectOption('guitar');
   await expect(voicing).toHaveValue('1');
   const strings=await listen(guitar,40,()=>hit(45));
   expect(strings[1]).toBeCloseTo(.024,5);
-  await movedToChord();
+  expect(await position.inputValue()).toBe(parked);
   await expect(page.getByRole('button',{name:'播放',exact:true})).toBeVisible();
 
   if (info.project.name==='Chromium desktop') {
     await timeline.dblclick({position:{x,y:45}});
+    await expect(page.getByLabel('循环播放')).toHaveAttribute('aria-pressed','false');
+    expect(await position.inputValue()).toBe(parked);
+    await page.getByLabel('跳到和弦').selectOption('0');
+    await page.getByRole('button',{name:'播放',exact:true}).click();
+    await expect.poll(async()=>Number(await position.inputValue())).toBeGreaterThan(.1);
+    const media=page.locator('audio');
+    const before=await media.evaluate(node=>{
+      window.seekCount=0;
+      node.addEventListener('seeking',()=>window.seekCount++);
+      return node.currentTime;
+    });
+    await page.evaluate(()=>{window.previewStarts=[];});
+    await hit(45);
+    await expect.poll(starts).toBeGreaterThan(1);
+    await expect.poll(()=>media.evaluate(node=>node.currentTime)).toBeGreaterThan(before+.12);
+    expect(await page.evaluate(()=>window.seekCount)).toBe(0);
+    await pause.click();
+    await timelineSwitch.click();
+    await timeline.dblclick({position:{x,y:45}});
+    await movedToChord();
     await expect(page.getByLabel('循环播放')).toHaveAttribute('aria-pressed','true');
     await page.getByLabel('循环播放').click();
+    await timelineSwitch.click();
     await timeline.scrollIntoViewIfNeeded();
     const box=await timeline.boundingBox();
     const edge=await timelineX(chords[target].end);

@@ -191,21 +191,23 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
-    if (p.y >= 27 && p.y < 67) {
+    if (p.y >= 26 && p.y < 68) {
+      if (onPreview && (p.x < KEYBOARD_WIDTH || e.button !== 0)) return;
       const idx = chordAt(p.time);
       if (idx >= 0) {
         const c = chords[idx];
-        if (onPreview && e.button === 0 && p.x >= KEYBOARD_WIDTH && p.y >= 32 && p.y < 62) {
-          chordClick.current = {symbol: c.chord, x: e.clientX, y: e.clientY};
+        if (onPreview) {
+          chordClick.current = {idx, symbol: c.chord, x: e.clientX, y: e.clientY};
         }
         const edge = Math.abs(convert(c.end) - p.x) <= 8 ? 'end' : Math.abs(convert(c.start) - p.x) <= 8 ? 'start' : null;
         if (edit && edge && c.end - c.start > .04) {
           gesture.current = {idx, edge, original: c[edge], time: c[edge]};
           e.currentTarget.setPointerCapture(e.pointerId);
         }
-        onChord(idx);
+        if (!onPreview) onChord(idx);
         return;
       }
+      if (onPreview) return;
     }
     seek(p.time);
   }
@@ -249,9 +251,14 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
     onClick={() => {
       const click = chordClick.current;
       chordClick.current = null;
-      if (click) onPreview?.(click.symbol);
+      if (click) onPreview?.(click.symbol, click.idx);
     }}
-    onDoubleClick={e => {const p = position(e); const idx = p.y < 68 && chordAt(p.time); if (idx !== false && idx >= 0) onLoop([chords[idx].start, chords[idx].end]);}}
+    onDoubleClick={e => {
+      const p = position(e);
+      if (onPreview || p.x < KEYBOARD_WIDTH || p.y < 26 || p.y >= 68) return;
+      const idx = chordAt(p.time);
+      if (idx >= 0) onLoop([chords[idx].start, chords[idx].end]);
+    }}
     onWheel={e => {if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) pan((e.deltaX || e.deltaY) / width * span);}}/>
     <Playhead {...{start, span, width, subscribePosition}}/>
   </div>;
