@@ -191,3 +191,33 @@ REAPER 7.86 实际导入同一份 Type 1 文件，识别 1 个 MIDI 媒体项和
 ```bash
 PYTHONPATH=backend OPENBLAS_NUM_THREADS=1 CHORDLAB_MODEL_THREADS=1 python evaluation/chord_decoder.py "$dataset" --split "$split" --profiles baseline dense --output "benchmark-local/recheck-$split.json"
 ```
+
+## v0.2.15 相似乐段实验
+
+参考 [Mauch 等人对重复段落的研究](https://webspace.eecs.qmul.ac.uk/s.e.dixon/pub/2009/ISMIR2009-Mauch-PS2-7.pdf)，在单首音乐内检索相似的音高序列。实现使用色度与低音特征的三个上下文窗口，排除前后约 1.5 秒，在最多 8 个近邻上按相似度加权。按 96 帧分块限制临时矩阵大小，时间复杂度仍为平方级。没有在不同歌曲之间共享特征。
+
+基线 55-0 是标准模式多窗口融合，在可选的 MIDI 低音校正之前评分。与之前 multiview 的 dense 在六套回归数据上的 WCSR、根音、完整标签和七和弦得分逐项吻合。GuitarSet 00 和 12 段电子合成音乐用于开发。以下为已有数据的重复回归，不能替代新的独立验收。按时长加权，表中单位均为 %，空缺代表分母为零。
+
+第一轮将近邻对所有和弦标签的影响限制到 25%（55-25）。mshoxxDB 的完整标签从 66.13 提高至 67.10，三和弦误报七和弦从 5.91 降至 4.57，但属七召回从 28.91 降至 27.54。Winterreise 属七召回也从 51.22 降至 48.55。另对照了 0.96 相似度阈值和 BTC-large 占 75% 的混合方式，详见原始分数。
+
+第二轮仅借用相似乐段修正根音，保留同根音各类和弦的原始分差（55-25r）。后续 Viterbi、低音和边界仍会影响最终标签。以下对照当前默认引擎与该候选。
+
+| 数据和数量 | 大小调 WCSR | 完整标签 | 属七召回 | 三和弦误报为七和弦 |
+| --- | ---: | ---: | ---: | ---: |
+| GuitarSet 伴奏 150 | 77.51 → 77.49 | 62.39 → 62.41 | 44.98 → 44.98 | 13.63 → 13.66 |
+| Winterreise 48 | 74.52 → 74.90 | 48.26 → 48.52 | 51.22 → 51.06 | 6.02 → 5.73 |
+| MIREX 混音 2 | 71.27 → 72.17 | 39.28 → 39.32 | — | 3.44 → 2.68 |
+| 作者编配 4 | 81.00 → 81.19 | 64.02 → 63.95 | 90.40 → 90.40 | 1.92 → 1.92 |
+| mshoxxDB 18 | 87.11 → 87.13 | 66.13 → 66.27 | 28.91 → 28.91 | 5.91 → 5.82 |
+| 电子合成 24 | 98.61 → 98.61 | 62.99 → 63.11 | 48.60 → 48.60 | 7.54 → 7.54 |
+
+作者编配和 mshoxxDB 仅有 56.82%、22.90% 参考覆盖，MIDI 推导标签与全曲人工标注有差别。Mauiwowi 中 G7 参考时长约 1.17647 秒，五组回归配置均未命中。保持线上引擎不变。下一步需要独立的多根音短属七、同根三和弦配对录音，单独检验七度音与泛音的区分能力。
+
+[逐曲指标](evaluation/results/recurrence.csv) · [模型 SHA-256、各指标分子分母与分根音统计](evaluation/results/recurrence.json)。空值表示指标无参考。沿用前节数据入口和环境。参数依次为主模型权重、相似乐段占比、可选的相似度下限（默认 86），均以百分数表示，后缀 r 代表仅根音。示例命令适用于 Git Bash。
+
+```bash
+export PYTHONPATH=backend OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+python evaluation/recurrence.py benchmark-local development dev.json 55-0 55-25 55-50 35-0 35-25 75-0 75-25 55-25r 55-25-96r
+python evaluation/recurrence.py benchmark-local held-out guitar.json 55-0 55-25 55-25-96 75-0 55-25r
+python evaluation/recurrence.py benchmark-local/mshoxx/manifest.json producer edm.json 55-0 55-25 55-25-96 75-0 55-25r
+```
