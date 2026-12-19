@@ -29,7 +29,8 @@ export function useTransport(audio, duration, notes, speed, report, hasAudio) {
   }
   function finishSeek() {
     const node = audio.current;
-    if (node?.readyState && !node.seeking) pendingSeek.current = null;
+    if (node?.readyState && !node.seeking && pendingSeek.current!==null &&
+        Math.abs(node.currentTime-pendingSeek.current)<.25) pendingSeek.current = null;
   }
   function release(voice) {
     const now = engine.current.currentTime;
@@ -43,7 +44,9 @@ export function useTransport(audio, duration, notes, speed, report, hasAudio) {
   function seek(value) {
     const next = Math.max(0, Math.min(duration, value));
     pendingSeek.current = next;
-    applySeek();
+    // Coalesce paused scrubbing. Rapid native seeks during metadata preload
+    // can stall mobile media decoders. The latest target is applied on play.
+    if (playing && source==='audio') applySeek();
     mediaClock.current = null;
     publishPosition(next);
     anchor.current = {time: next, now: performance.now()};
@@ -70,7 +73,7 @@ export function useTransport(audio, duration, notes, speed, report, hasAudio) {
       }
       anchor.current = {time: position.current, now: performance.now()};
       setPlaying(true);
-    } catch (e) {report(e);}
+    } catch (e) {report(source==='audio'?new Error('PLAYBACK_FAILED'):e);}
   }
   useEffect(() => {
     if (audio.current) {audio.current.playbackRate = rate; audio.current.volume = volume;}

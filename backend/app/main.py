@@ -31,7 +31,7 @@ from .uploads import router as upload_router
 from .worker import ACTIVE, HEARTBEAT, MULTIVIEW_MODEL, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.2.14"
+VERSION = "0.2.15"
 ANALYSIS_REVISION = "0.1.4"
 MIDI_ANALYSIS_REVISION = "0.1.5"
 
@@ -560,8 +560,10 @@ def delete_all_data(user=Depends(current), db=Depends(db_session)):
 
 @api.get("/history")
 def history_state(limit: int = Query(default=40, ge=1, le=100), offset: int = Query(default=0, ge=0),
-                  user=Depends(current), db=Depends(db_session)):
+                  q: str = Query("", max_length=120), user=Depends(current), db=Depends(db_session)):
     query = select(Job).where(Job.owner == user.id).order_by(Job.created.desc(), Job.id.desc())
+    if q.strip():
+        query = query.where(Job.filename.icontains(q.strip(), autoescape=True))
     return {"items": [public_job(row) for row in db.scalars(query.offset(offset).limit(limit))]}
 
 

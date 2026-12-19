@@ -60,7 +60,12 @@ export function ChordPanel({chord,chords,index,view,t,enharmonic,duration,finger
       <Fingering chord={chord} t={t} pref={enharmonic} fingering={fingering}/>
       {chord.theory?.length>0&&<div className="theory-items">{chord.theory.map(item=><span key={item.type}>{theory[item.type]}</span>)}</div>}
       {chord.alternatives?.length>0&&<div className="candidates"><h3>{t('候选和弦','Alternatives')}</h3>
-        {chord.alternatives.map(a=><button type="button" className="candidate" key={a.chord} disabled={!editable} onClick={()=>change({chord:a.chord})}><span>{describe(a.chord)}</span><span>{a.score.toFixed(2)}</span></button>)}</div>}
+        {chord.alternatives.map(a=><div className="alternative" key={a.chord}>
+          <button className="icon-button" disabled={a.chord==='N'} aria-label={t('试听候选 ','Preview alternative ')+a.chord}
+            onClick={()=>fingering.playChord(a.chord)}><Volume2 size={15}/></button>
+          <button type="button" className="candidate" disabled={!editable} title={editable?t('替换为 ','Replace with ')+a.chord:undefined}
+            onClick={()=>change({chord:a.chord})}><span>{describe(a.chord)}</span><span>{a.score.toFixed(2)}</span></button>
+        </div>)}</div>}
       {editable&&<form className="chord-form" key={[index,chord.chord,chord.start,chord.end].join('-')} onSubmit={e=>{
         e.preventDefault();const data=new FormData(e.currentTarget);
         change({chord:String(data.get('chord')).replaceAll('♯','#').replaceAll('♭','b'),start:Number(data.get('start')),end:Number(data.get('end'))});

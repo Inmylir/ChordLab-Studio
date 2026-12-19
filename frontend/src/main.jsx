@@ -1,13 +1,15 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Activity, AudioLines, ChevronRight, CircleHelp, Clock3, CloudUpload, FileAudio, Globe2, Headphones,
+import {Activity, AudioLines, ChevronRight, Clock3, CloudUpload, FileAudio, Globe2,
         History, Layers3, LayoutGrid, LogOut, Plus, Radio, Settings2, ShieldCheck, SlidersHorizontal, Zap} from 'lucide-react';
 import {api, download, uploadFile} from './api';
 import {Workspace} from './workspace';
 import {PublicAnalysis, RecentMusic} from './public';
 import {VideoImportForm, VideoImportStatus} from './video';
 import credits from './voicing/credits.txt?url&no-inline';
+import {DropMark, Help, LocalPreview, ModeSelect, SearchBox, useSearchTerm} from './studio-tools';
 import './styles.css';
+import './studio.css';
 
 const stages = {
   queued: ['等待分析', 'Queued'], preprocess: ['音频预处理', 'Preparing audio'], features: ['提取音频特征', 'Extracting features'],
@@ -25,6 +27,7 @@ const messages = {
   AUDIO_DECODE_FAILED: ['无法解码该音频。', 'The audio could not be decoded.'],
   NCM_INVALID: ['NCM 容器损坏或不完整。', 'The NCM container is damaged or incomplete.'],
   NCM_AUDIO_UNSUPPORTED: ['无法识别 NCM 内的 FLAC 或 MP3 音轨。', 'No recognizable FLAC or MP3 audio was found in the NCM file.'],
+  PLAYBACK_FAILED: ['无法播放原曲。请刷新页面重试，或切换到 MIDI 试听。','Could not play audio. Refresh the page or switch to MIDI playback.'],
   AUDIO_TOO_LONG: ['音频超过时长限制。', 'The audio exceeds the duration limit.'],
   VIDEO_AUDIO_EXPIRED: ['服务器暂存音频已过期。请重新提交原链接。', 'The cached source audio expired. Resubmit the original link.'],
   AUDIO_TOO_SHORT: ['音频至少需要 0.25 秒。', 'Audio must be at least 0.25 seconds long.'],
@@ -78,6 +81,9 @@ function App() {
   const [health, setHealth] = useState(null);
   const [history, setHistory] = useState([]);
   const [moreHistory, setMoreHistory] = useState(false);
+  const [filter,setFilter]=useState('');
+  const query=useSearchTerm(filter);
+  const revision=useRef(0);
   const [file, setFile] = useState(null);
   const [uploadedId, setUploadedId] = useState(null);
   const [message, setMessage] = useState('');
@@ -121,9 +127,10 @@ function App() {
   useEffect(() => {localStorage.setItem('chordlab-engine', engine);}, [engine]);
 
   const refresh = async (offset = 0, signal) => {
+    const current=++revision.current;
     try {
-      const rows = (await api('/history?limit=25&offset=' + offset, 'GET', undefined, signal)).items;
-      if (signal?.aborted) return;
+      const rows = (await api('/history?limit=25&offset=' + offset+'&q='+encodeURIComponent(query), 'GET', undefined, signal)).items;
+      if (signal?.aborted || current!==revision.current) return;
       setHistory(old => offset ? [...old, ...rows] : rows);
       setMoreHistory(rows.length === 25);
     } catch (error) {
@@ -137,7 +144,7 @@ function App() {
     const control = new AbortController();
     refresh(0, control.signal);
     return () => control.abort();
-  }, [user, page]);
+  }, [user, page, query]);
 
   function choose(next) {
     if (!next || controller.current) return;
@@ -276,7 +283,7 @@ function App() {
     </header>
     {publicId ? <PublicAnalysis key={publicId} id={publicId} {...{t, enharmonic, speed, notify}}/> : jobId && user ?
       <Workspace key={jobId} {...{jobId, t, lang, enharmonic, speed, labelStage, notify, navigate, describeError}} separation={{available:!user.guest&&caps?.separation,max_seconds:caps?.separation_max_seconds}}/>
-      : <main className="page">
+      : <main className={settingsPage||jobId?"page":"page library"}>
         {message && <div className="notice" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}
         {jobId ? <section className="panel job-progress">
           <h1>{t('分析项目','Analysis project')}</h1>
@@ -289,17 +296,7 @@ function App() {
           <div className="settings-grid">
             <section className="panel settings-panel"><h2><SlidersHorizontal size={19}/>{t('分析首选项','Analysis preferences')}</h2>
               <label>{t('默认分析模式','Default mode')}<select value={mode} onChange={e => setMode(e.target.value)}>{modes.map(m => <option key={m.id} value={m.id}>{m.title[lang]}</option>)}</select></label>
-              <label>{t('和弦识别引擎','Chord engine')}<select value={(caps?.chord_engines ?? ['auto']).includes(engine) ? engine : 'auto'} onChange={e=>setEngine(e.target.value)}>
-                {(caps?.chord_engines ?? ['auto']).map(key=><option key={key} value={key}>
-                  {({auto:mode==='quick'?t('自动（轻量识别）','Auto (lightweight)'):
-                      caps?.chord_engines?.includes('multiview')?t('自动（多窗口融合）','Auto (multi-window fusion)'):t('自动','Auto'),
-                    classic:t('原版 BTC','Original BTC'),
-                    temporal:t('BTC 时序优化','BTC temporal'),fusion:t('BTC + BTC-CL 融合','BTC + BTC-CL fusion'),
-                    multiview:t('多窗口融合（较慢）','Multi-window fusion (slower)'),
-                    electronic:t('电子音乐 · 七和弦增强','Electronic · Seventh chords'),
-                    'electronic-short':t('电子音乐 · 短属七（实验）','Electronic · Short dominant 7ths (experimental)'),
-                    ensemble:t('ChordMini 双模型（实验）','ChordMini ensemble (experimental)')})[key] ?? key}
-                </option>)}</select></label>
+              <ModeSelect {...{t,mode,caps,engine,setEngine}}/>
               <label className="check-label"><input type="checkbox" checked={smooth} onChange={e => setSmooth(e.target.checked)}/>{t('启用和弦时序平滑','Smooth chord boundaries')}</label>
               <label>{t('升降号偏好','Accidental spelling')}<select value={enharmonic} onChange={e => setEnharmonic(e.target.value)}><option value="sharp">♯</option><option value="flat">♭</option></select></label>
               <label>{t('默认播放速度','Default speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,2].map(v => <option key={v}>{v}</option>)}</select></label>
@@ -336,29 +333,39 @@ function App() {
           </div>
         </> : <>
           {!historyPage && <div className="page-heading">
-            <div><div className="kicker"><Headphones size={15}/>{t('音乐智能分析工作站','MUSIC ANALYSIS WORKSTATION')}</div><h1>{t('分析一首音乐','Analyze a track')}</h1>
-            <p>{t('查看和弦、调性和节拍，在同一时间轴编辑并导出 MIDI。','Explore chords, key and rhythm, then edit and export MIDI on one timeline.')}</p></div>
-            <button className="secondary quiet-help" onClick={() => setMessage(t('上传音乐后可选择分析模式。打开分析结果后，使用空格播放或暂停，方向键跳转。','Choose an analysis mode after adding audio. In a project, press Space to play and the arrow keys to seek.'))}><CircleHelp size={16}/>{t('操作帮助','Help')}</button>
+            <div><h1>{t('分析一首音乐','Analyze a track')}</h1>
+              <p>{t('识别和弦、调性与节拍，在同一条时间轴上试听和编辑 MIDI。','Find chords, key and tempo. Listen and edit MIDI on one timeline.')}</p></div>
+            <Help t={t}/>
           </div>}
           {!historyPage && <div className="upload-grid">
-            <section className="panel upload-panel"><h2><CloudUpload size={19}/>{t('上传音频或 MP4','Upload audio or MP4')}</h2>
-              <p className="subtle publication-note">{t('分析完成后，文件名和识别结果会公开。原始音频仅上传者可访问。',
-                'Completed analyses publish the file name and detected results. The source audio is available only to the uploader.')}</p>
-              <div className={'dropzone' + (drop ? ' dropping' : '')} onDragOver={e => {e.preventDefault(); setDrop(true);}}
-                onDragLeave={() => setDrop(false)} onDrop={e => {e.preventDefault(); setDrop(false); choose(e.dataTransfer.files[0]);}}>
-                <div className="drop-icon">{file ? <FileAudio size={30}/> : <CloudUpload size={30}/>}</div>
-                <h3>{file ? file.name : t('将文件拖放到这里','Drop your file here')}</h3>
-                <p>{file ? size(file.size) : t('或从设备中选择音频或 MP4','or pick audio or an MP4 from your device')}</p>
-                <input ref={fileInput} type="file" hidden accept={acceptedFiles} onChange={e => {choose(e.target.files[0]); e.target.value = '';}}/>
-                <div className="inline-wrap">
-                  {!file && <button className="primary" onClick={() => fileInput.current.click()}><Plus size={17}/>{t('选择文件','Choose file')}</button>}
-                  {file && !controller.current && <button className="primary" onClick={submit}><Activity size={17}/>{paused ? t('继续上传','Resume upload') : t('开始分析','Start analysis')}</button>}
-                  {file && <button className="secondary" onClick={clearUpload}>{controller.current ? t('暂停上传','Pause upload') : t('移除文件','Remove file')}</button>}
-                </div>
-                {progress !== null && <div className="progress-upload"><progress aria-label={t('上传进度','Upload progress')} max="1" value={progress}/><span>{Math.floor(progress * 100)}%</span></div>}
+            <section className="panel upload-panel">
+              <div className="upload-heading"><h2><CloudUpload size={19}/>{t('上传音频或 MP4','Upload audio or MP4')}</h2>
+                <span>{size(caps?.max_bytes ?? 524288000).replace('.0 MB',' MB')} · {(caps?.max_seconds ?? 1800) / 60} {t('分钟以内','min max')}</span>
               </div>
-              <div className="upload-foot"><div className="formats">{[...new Set(Object.values(kind))].map(x => <span key={x}>{x}</span>)}</div>
-                <span>{size(caps?.max_bytes ?? 524288000)} / {(caps?.max_seconds ?? 1800) / 60} {t('分钟','min')}</span></div>
+              <div className={'dropzone' + (drop ? ' dropping' : '') + (file?' has-file':'')}
+                onDragOver={e=>{e.preventDefault();setDrop(true);}} onDragLeave={()=>setDrop(false)}
+                onDrop={e=>{e.preventDefault();setDrop(false);choose(e.dataTransfer.files[0]);}}
+                onClick={e=>{if (!file && !e.target.closest('button,input')) fileInput.current.click();}}>
+                <input ref={fileInput} type="file" hidden accept={acceptedFiles} onChange={e => {choose(e.target.files[0]); e.target.value = '';}}/>
+                {!file ? <>
+                  <DropMark/>
+                  <h3>{drop?t('松开以选择文件','Release to select'):t('将文件拖放到这里','Drop your file here')}</h3>
+                  <button className="primary" onClick={()=>fileInput.current.click()}><Plus size={17}/>{t('选择文件','Choose file')}</button>
+                </> : <>
+                  <div className="file-choice"><span className="file-icon"><FileAudio size={21}/></span><div>
+                    <h3 title={file.name}>{file.name}</h3><p>{size(file.size)} · {file.name.split('.').pop().toUpperCase()}</p>
+                  </div></div>
+                  <LocalPreview key={[file.name,file.size,file.lastModified].join('/')} file={file} busy={!!controller.current} t={t} limit={caps?.max_seconds??1800}/>
+                  {progress !== null && <div className="progress-upload"><progress aria-label={t('上传进度','Upload progress')} max="1" value={progress}/><span>{Math.floor(progress * 100)}%</span></div>}
+                  <div className="inline-wrap">
+                    {!controller.current && <button className="primary" onClick={submit}><Activity size={17}/>{paused ? t('继续上传','Resume upload') : t('开始分析','Start analysis')}</button>}
+                    <button className="secondary" onClick={clearUpload}>{controller.current ? t('暂停上传','Pause upload') : t('移除文件','Remove file')}</button>
+                  </div>
+                </>}
+              </div>
+              <div className="formats">{[...new Set(Object.values(kind))].map(x => <span key={x}>{x}</span>)}</div>
+              <p className="publication-note"><Globe2 size={14}/>{t('文件名和分析结果会公开，原始音频只有你能访问。',
+                'The file name and results are public. Only you can access the audio.')}</p>
             </section>
             <section className="panel mode-panel"><h2><SlidersHorizontal size={19}/>{t('分析模式','Analysis mode')}</h2>
               <div role="radiogroup" aria-label={t('分析模式','Analysis mode')} className="modes">
@@ -366,17 +373,20 @@ function App() {
                   <span className="mode-icon"><Icon size={19}/></span><span className="mode-text"><strong>{title[lang]}</strong><small>{desc[lang]}</small></span><span className="mode-radio"/>
                 </button>)}
               </div>
-              <p className="private-note"><ShieldCheck size={15}/>{!user || user.guest ? t('访客分析保留 24 小时，仅在此浏览器可访问。','Guest analyses are available in this browser for 24 hours.') : t('音频在自己的服务器上处理。','Audio is processed on your server.')}</p>
+              <ModeSelect {...{t,mode,caps,engine,setEngine}}/>
+              <p className="private-note"><ShieldCheck size={15}/>{!user || user.guest ? t('访客项目保留 24 小时，请及时导出。','Guest analyses are available in this browser for 24 hours.') : t('音频在自己的服务器上处理。','Audio is processed on your server.')}</p>
             </section>
           </div>}
           {!historyPage && user && !user.guest && <VideoImportForm {...{caps,mode,smooth,navigate,t}}/>}
-          {!historyPage && <RecentMusic {...{t,enharmonic}} formatDate={value=>date(value,lang)}/>}
+          <div className={historyPage?'records':'records split-records'}>
           <section className="history" aria-label={t('分析记录','Analysis history')}>
             <div className="section-head"><h2><History size={20}/>{historyPage ? t('分析历史','Analysis history') : t('最近分析','Recent analyses')}</h2>
             {historyPage ? <button className="secondary" onClick={() => navigate('home')}><Plus size={15}/>{t('新建分析','New analysis')}</button> : <a className="text-button" href="#history">{t('全部记录','View history')}<ChevronRight size={16}/></a>}</div>
-            {!history.length ? <div className="panel empty"><span><FileAudio size={21}/></span><strong>{t('暂无分析记录','No analyses yet')}</strong><p>{t('上传音频后，分析任务会出现在这里。','Once you upload audio, your analyses will appear here.')}</p></div> :
-              <div className="panel rows">{history.map(job => <div className="history-row" key={job.id}>
-                <button className="file-row" onClick={() => navigate('project/' + job.id)}><span className="file-icon"><FileAudio size={18}/></span><span><strong>{job.filename}</strong><small>{size(job.size)} · {modeName(job.options.mode, lang)}</small></span></button>
+            <SearchBox value={filter} onChange={setFilter} label={t('搜索我的文件','Search my files')}/>
+            {!history.length && query ? <div className="panel empty"><strong>{t('未找到匹配的文件','No files found')}</strong><button className="text-button" onClick={()=>setFilter('')}>{t('清除搜索','Clear search')}</button></div> :
+              !history.length ? <div className="panel empty"><span><FileAudio size={21}/></span><strong>{t('暂无分析记录','No analyses yet')}</strong><p>{t('上传音频后，分析任务会出现在这里。','Once you upload audio, your analyses will appear here.')}</p></div> :
+              <div className="panel rows">{(historyPage?history:history.slice(0,5)).map(job => <div className="history-row" key={job.id}>
+                <button className="file-row" onClick={() => navigate('project/' + job.id)}><span className="file-icon"><FileAudio size={18}/></span><span><strong title={job.filename}>{job.filename}</strong><small>{size(job.size)} · {modeName(job.options.mode, lang)}</small></span></button>
                 <span className="date"><Clock3 size={13}/>{date(job.created, lang)}</span>
                 <span className={'status ' + job.state}><i/>{labelStage(job.stage)}</span>
                 {historyPage && !['queued','running'].includes(job.state) && <div className="row-actions">
@@ -386,7 +396,9 @@ function App() {
               </div>)}</div>}
             {historyPage && moreHistory && <button className="secondary more" onClick={() => refresh(history.length)}>{t('更多记录','More analyses')}</button>}
           </section>
-          <footer className="page-footer"><span><AudioLines size={17}/>ChordLab Studio</span><span><Radio size={14}/>{t('私人音乐工作站','Private music workstation')}</span></footer>
+          {!historyPage && <RecentMusic {...{t,enharmonic}} formatDate={value=>date(value,lang)}/>}
+          </div>
+          <footer className="page-footer"><span><AudioLines size={17}/>ChordLab Studio</span><span><Radio size={14}/>{t('音乐分析工作站','Music analysis studio')}</span></footer>
         </>}
       </main>}
     {(publicId || (jobId && user)) && message && <div className="notice toast" role="alert">{message}<button onClick={() => setMessage('')} aria-label={t('关闭','Dismiss')}>×</button></div>}

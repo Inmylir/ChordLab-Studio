@@ -94,8 +94,11 @@ def published_tracks():
 
 
 @router.get("/public/recent")
-def recent(offset: int = Query(0, ge=0), db=Depends(db_session)):
-    rows = db.execute(published_tracks().order_by(Job.updated.desc(), PublishedTrack.job_id).offset(offset).limit(26)).mappings().all()
+def recent(offset: int = Query(0, ge=0), q: str = Query("", max_length=120), db=Depends(db_session)):
+    query = published_tracks()
+    if q.strip():
+        query = query.where(PublishedTrack.title.icontains(q.strip(), autoescape=True))
+    rows = db.execute(query.order_by(Job.updated.desc(), PublishedTrack.job_id).offset(offset).limit(26)).mappings().all()
     return {"items": [dict(row) for row in rows[:25]], "has_more": len(rows) > 25}
 
 

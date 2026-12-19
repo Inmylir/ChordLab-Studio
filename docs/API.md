@@ -31,3 +31,7 @@
 - `GET /public/analyses/{id}` 匿名返回公开摘要及已公开的模型识别结果。当前范围包括和弦、调性、节拍、段落及转录音符，原始音频、用户编辑和导出仍需所有者权限。旧版只公开摘要的记录继续只返回摘要。
 - 新上传或默认设置的视频导入在分析完成后公开。`PATCH /analysis/{id}/visibility` 接收 `{"published": true}` 或 `{"published": false}`，已完成项目的访客或账号所有者可以发布或撤下。
 - `PATCH /admin/limits` 可额外设置 `video_storage_mb`，取值为 0–20000 MiB。省略该字段时沿用现有链接音频配额。
+
+## v0.2.15 搜索
+
+GET `/api/v1/history` 与 GET `/api/v1/public/recent` 均支持可选的 `q`，最长 120 字符。前者仅查当前用户文件名，后者仅查公开列表标题。去掉首尾空格后进行包含匹配，百分号和下划线按字面匹配。在过滤后执行分页，改变搜索词时 offset 从 0 开始。

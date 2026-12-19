@@ -35,6 +35,11 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   await expect(page.getByText('By Inmylir',{exact:true})).toBeVisible();
   await expect(page.getByLabel('密码')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'分析一首音乐'})).toBeVisible();
+  await page.getByRole('button',{name:'操作帮助'}).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByLabel('和弦识别引擎')).toHaveValue('auto');
   await page.screenshot({path:info.outputPath('home.png')});
   const name=info.project.name.replaceAll(' ','-')+'-'+path.basename(sample);
   const mimeType=sample.toLowerCase().endsWith('.flac')?'audio/flac':'audio/wav';
@@ -48,6 +53,11 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
     await page.locator('.dropzone').dispatchEvent('drop',{dataTransfer:transfer});
   } else {
     await page.locator('input[type="file"]').setInputFiles({name,mimeType,buffer:readFileSync(sample)});
+  }
+  if (info.project.name==='Chromium desktop') {
+    await page.getByLabel('本地预听').click();
+    await expect.poll(()=>page.locator('.local-preview audio').evaluate(n=>n.currentTime)).toBeGreaterThan(0);
+    await page.getByLabel('暂停预听').click();
   }
   await page.getByRole('button',{name:'开始分析'}).click();
   const timeline=page.getByLabel('波形与和弦时间轴');
@@ -63,6 +73,26 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   const initial=await page.request.get('/api/v1/analysis/'+id+'/chords?source=edited');
   const chords=(await initial.json()).items;
   expect(chords.length).toBeGreaterThan(2);
+  await page.getByLabel('跳到和弦').selectOption('0');
+  await page.getByLabel('下一个和弦').click();
+  await expect(page.getByLabel('跳到和弦')).toHaveValue('1');
+  await page.getByLabel('上一个和弦').click();
+  await expect(page.getByLabel('跳到和弦')).toHaveValue('0');
+  const review=chords.flatMap((c,i)=>c.chord!=='N' && Number.isFinite(c.confidence) && c.confidence<.57?[i]:[]);
+  const jump=page.getByRole('button',{name:'待复核 '+review.length,exact:true});
+  if (review.length) {
+    await jump.click();
+    await expect(page.getByLabel('跳到和弦')).toHaveValue(String(review.find(i=>i>0)??0));
+  } else await expect(jump).toBeDisabled();
+  if (info.project.name==='Chromium desktop') {
+    const candidate=page.locator('.alternative button.icon-button:enabled').first();
+    const before=await page.getByLabel('编辑和弦').inputValue();
+    const pos=await page.getByLabel('播放位置').inputValue();
+    await candidate.click();
+    await expect.poll(()=>page.evaluate(()=>window.previewStarts.length)).toBeGreaterThan(0);
+    await expect(page.getByLabel('编辑和弦')).toHaveValue(before);
+    await expect(page.getByLabel('播放位置')).toHaveValue(pos);
+  }
   const audio=await page.request.get('/api/v1/analysis/'+id+'/audio',{headers:{Range:'bytes=0-2047'}});
   expect(audio.status()).toBe(206);
   const target=chords.findIndex(c=>c.chord!=='N' && c.start>.1 && c.end-c.start>.6);
@@ -293,6 +323,12 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
     const recent=viewer.getByRole('region',{name:'公开最近识别'});
     const result=recent.locator('a[href="#public/'+id+'"]');
     await expect(result).toBeVisible();
+    if (info.project.name==='Chromium desktop') {
+      await viewer.getByLabel('搜索公开曲目').fill('%_absent');
+      await expect(recent.getByText('未找到匹配的曲目')).toBeVisible();
+      await viewer.getByLabel('搜索公开曲目').fill(path.parse(name).name);
+      await expect(result).toBeVisible();
+    }
     await expect(result.locator('..')).toHaveClass('history-row');
     await result.click();
     await expect(viewer.getByRole('heading',{name:path.parse(name).name,exact:true})).toBeVisible();
@@ -330,5 +366,10 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
     await expect(page.getByRole('button',{name:'公开识别结果'})).toBeVisible();
     expect((await viewer.request.get(new URL(publicPath,url).href)).status()).toBe(404);
   } finally {await viewer.close();}
+  await page.goto('/#home');
+  await page.getByLabel('搜索我的文件').fill('missing_100%');
+  await expect(page.getByText('未找到匹配的文件')).toBeVisible();
+  await page.getByLabel('搜索我的文件').fill(name);
+  await expect(page.getByText(name,{exact:true})).toBeVisible();
   expect(errors).toEqual([]);
 });

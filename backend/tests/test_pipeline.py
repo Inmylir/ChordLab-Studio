@@ -209,7 +209,11 @@ def test_analysis_real_dsp_and_access(client, samples):
         assert other.get(export_url).status_code == 404
         assert other.get(API+"/uploads/"+uploaded["id"]).status_code == 404
         assert other.get(API+"/history").json()["items"] == []
+        assert other.get(API+"/history", params={"q":"test"}).json()["items"] == []
         assert other.post(API+"/admin/invites").status_code == 403
+    assert client.get(API+"/history", params={"q":"TEST.WAV"}).json()["items"]
+    assert not client.get(API+"/history", params={"q":"%"}).json()["items"]
+    assert client.get(API+"/history", params={"q":"x"*121}).status_code == 422
     assert client.get(API+"/history").json()["items"]
     assert client.delete(endpoint).status_code == 204
     assert client.get(endpoint).status_code == 404
@@ -343,6 +347,11 @@ def test_guest_can_analyze_and_export_in_the_same_browser(samples):
         endpoint = API + "/analysis/" + job_id
         assert guest.get(endpoint).json()["state"] == "complete"
         assert guest.get(API + "/history").json()["items"][0]["id"] == job_id
+        feed = guest.get(API + "/public/recent").json()["items"]
+        title = next(row["title"] for row in feed if row["id"] == job_id)
+        found = guest.get(API + "/public/recent", params={"q":title}).json()["items"]
+        assert any(r["id"] == job_id for r in found)
+        assert not guest.get(API + "/public/recent", params={"q":"%_not-present"}).json()["items"]
         assert guest.get(endpoint + "/audio", headers={"Range": "bytes=0-99"}).status_code == 206
         assert guest.get(endpoint).json()["public_report"] is True
         shown = other.get(public).json()

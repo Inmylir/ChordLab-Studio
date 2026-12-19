@@ -1,7 +1,8 @@
 import React, {useEffect, useState} from 'react';
-import {ArrowLeft, Clock3, ExternalLink, FileAudio, History, LoaderCircle} from 'lucide-react';
+import {ArrowLeft, Clock3, ExternalLink, FileAudio, Globe2, LoaderCircle} from 'lucide-react';
 import {api} from './api';
 import {spelling, stamp} from './timeline';
+import {SearchBox, useSearchTerm} from './studio-tools';
 import {Workspace} from './workspace';
 
 function VideoSource({track, t}) {
@@ -10,12 +11,21 @@ function VideoSource({track, t}) {
 }
 
 export function RecentMusic({t, formatDate, enharmonic}) {
+  const [filter,setFilter]=useState('');
+  const query=useSearchTerm(filter);
   const [feed, setFeed] = useState(null), [error, setError] = useState(false);
-  const [request, setRequest] = useState({offset: 0}), [loading, setLoading] = useState(true);
+  const [request, setRequest] = useState({query,offset: 0}), [loading, setLoading] = useState(true);
   useEffect(() => {
-    const {offset} = request;
+    if (query!==request.query) {
+      setRequest({query,offset:0});
+      return;
+    }
+    const {offset}=request;
+    if (!offset) setFeed(null);
+    setLoading(true);setError(false);
     const control = new AbortController();
-    api('/public/recent?offset=' + offset, 'GET', undefined, control.signal).then(result => {
+    api('/public/recent?offset=' + offset+'&q='+encodeURIComponent(query), 'GET', undefined, control.signal).then(result => {
+      if (control.signal.aborted) return;
       setFeed(previous => {
         const items = new Map((offset ? previous.items : []).map(track => [track.id, track]));
         for (const track of result.items) items.set(track.id, track);
@@ -24,13 +34,15 @@ export function RecentMusic({t, formatDate, enharmonic}) {
     }).catch(err => {if (err.name !== 'AbortError') setError(true);})
       .finally(() => {if (!control.signal.aborted) setLoading(false);});
     return () => control.abort();
-  }, [request]);
+  }, [request,query]);
   return <section className="history public-recent" aria-labelledby="recent-music">
-    <div className="section-head"><h2 id="recent-music"><History size={20}/>{t('公开最近识别', 'Recently identified music')}</h2></div>
+    <div className="section-head"><h2 id="recent-music"><Globe2 size={20}/>{t('公开最近识别', 'Recently identified music')}</h2></div>
+    <SearchBox value={filter} onChange={setFilter} label={t('搜索公开曲目','Search public tracks')}/>
     {error && <p className="subtle" role="status">{t('暂时无法载入公开记录。', 'Public records are temporarily unavailable.')}</p>}
     {!feed && loading && <p className="subtle" role="status">{t('正在载入…', 'Loading…')}</p>}
     {feed && (!feed.items.length ? <div className="panel empty"><span><FileAudio size={21}/></span>
-      <strong>{t('暂无公开识别记录。', 'No public analyses yet.')}</strong></div> :
+      <strong>{query?t('未找到匹配的曲目','No matching tracks'):t('暂无公开识别记录','No public analyses yet')}</strong>
+      {query?<button className="text-button" onClick={()=>setFilter('')}>{t('清除搜索','Clear search')}</button>:<p>{t('可在这里浏览和试听公开的识别结果。','Explore shared results and listen to chord previews here.')}</p>}</div> :
       <ul className="panel rows">{feed.items.map(track => <li className="history-row" key={track.id}>
         <a className="file-row" href={'#public/' + track.id} aria-label={t(`查看识别结果：${track.title}`, `View results: ${track.title}`)}>
           <span className="file-icon"><FileAudio size={18}/></span><span><strong title={track.title}>{track.title}</strong>
@@ -41,7 +53,7 @@ export function RecentMusic({t, formatDate, enharmonic}) {
         <VideoSource {...{track,t}}/>
       </li>)}</ul>)}
     {(error || feed?.more) && <button className="secondary more" disabled={loading} onClick={() => {
-      setLoading(true); setError(false); setRequest({offset: error ? request.offset : feed.next});
+      setLoading(true); setError(false); setRequest({query,offset: error && request.query===query ? request.offset : feed?.next??0});
     }}>{error ? t('重试', 'Retry') : loading ? t('正在载入…', 'Loading…') : t('更多公开记录', 'More public records')}</button>}
   </section>;
 }

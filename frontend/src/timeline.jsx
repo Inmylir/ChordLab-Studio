@@ -4,8 +4,9 @@ export const noteNames = 'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ');
 const hues = [267, 221, 195, 174, 151, 110, 85, 51, 26, 355, 327, 290];
 const natural = 'C C# D D# E F F# G G# A A# B'.split(' ');
 export const chordColor = chord => chord?.root ? hues[natural.indexOf(chord.root)] ?? 265 : 250;
+export const needsReview = chord => chord.chord !== 'N' && Number.isFinite(chord.confidence) && chord.confidence < .57;
 export const stamp = (value, digits = 1) => {
-  const time = Math.max(0, Number(value) || 0);
+  const time = Number(Math.max(0, Number(value) || 0).toFixed(digits));
   return Math.floor(time / 60) + ':' + (time % 60).toFixed(digits).padStart(digits ? 3 + digits : 2, '0');
 };
 export const spelling = (text, pref) => pref === 'flat' ? text?.replace(/C#|D#|F#|G#|A#/g, note => ({'C#':'D♭','D#':'E♭','F#':'G♭','G#':'A♭','A#':'B♭'})[note]) : text?.replace(/#/g, '♯');
@@ -140,7 +141,7 @@ export function Timeline({start, span, currentChord, subscribePosition, wave, ch
         ctx.save(); ctx.beginPath(); ctx.rect(x + 2, 34, width - 4, 27); ctx.clip();
         ctx.font = '600 12px system-ui';
         ctx.fillStyle = '#faf7ff';
-        ctx.fillText(spelling(chord.chord, pref) + (chord.confidence !== null && chord.confidence < .57 ? ' ·' : ''), x + 6, 51);
+        ctx.fillText(spelling(chord.chord, pref) + (needsReview(chord) ? ' ·' : ''), x + 6, 51);
         ctx.restore();
       }
     }

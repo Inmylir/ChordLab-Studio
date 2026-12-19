@@ -1,9 +1,9 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, FileAudio, Grid2X2, Keyboard,
+import {ArrowLeft, ListChecks, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, FileAudio, Grid2X2, Keyboard,
         Layers3, LoaderCircle, Music2, Plus, RotateCcw, Target,
         Volume2, VolumeX, Waves, ZoomIn, ZoomOut} from 'lucide-react';
 import {api} from './api';
-import {Timeline, PianoRoll, noteNames, stamp, spelling} from './timeline';
+import {Timeline, PianoRoll, noteNames, stamp, spelling, needsReview, chordColor} from './timeline';
 import {useTransport} from './transport';
 import {Toolbar, useEditor} from './editor';
 import {ChordPanel, ExportBar, NoteForm, Transport} from './details';
@@ -83,6 +83,8 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
   const currentChord=chords.findIndex(c=>positionOf(time,c));
   const index=playing ? currentChord : chordSelection ?? currentChord;
   const chord=chords[index], note=noteRows[noteSelection];
+  const flagged=useMemo(()=>chords.flatMap((c,i)=>needsReview(c)?[i]:[]),[chords]);
+  const neighborhood=Math.max(0,Math.min(index-2,chords.length-5));
   const fingering=useFingering(chord?.chord,playback.volume);
   useEffect(() => {localStorage.setItem('chordlab-timeline-audition',timelineAudition?'on':'off');},[timelineAudition]);
   function pan(value) {setStart(clamp(value,0,Math.max(0,duration-span)));}
@@ -98,13 +100,15 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
     if (!ready) return;
     function keyboard(e) {
       if (e.target.closest('input,select,textarea,button,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code==='BracketLeft') {e.preventDefault();selectChord(index-1);}
+      if (e.code==='BracketRight') {e.preventDefault();selectChord(index+1);}
       if (e.code==='Space') {e.preventDefault();toggle();}
       if (e.code==='ArrowLeft') {e.preventDefault();seek(getPosition()-(e.shiftKey?10:2));}
       if (e.code==='ArrowRight') {e.preventDefault();seek(getPosition()+(e.shiftKey?10:2));}
     }
     window.addEventListener('keydown',keyboard);
     return ()=>window.removeEventListener('keydown',keyboard);
-  },[ready,playing,playback.source,playback.rate,playback.canPlay,loop,duration]);
+  },[ready,playing,playback.source,playback.rate,playback.canPlay,loop,duration,index,chords,viewStart,span]);
 
   async function jobAction(action, body) {
     try {
@@ -130,7 +134,14 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
     if (!playing) setChord(idx);
     fingering.playChord(symbol);
   }
-  function selectChord(idx) {setChord(playing ? null : idx);seek(chords[idx].start);}
+  function selectChord(idx) {
+    if (!chords[idx]) return;
+    const point=chords[idx].start;
+    if (loop && (point<loop[0] || point>=loop[1])) playback.setLoop(null);
+    if (point<viewStart || point>=viewStart+span*.97) pan(point-span*.18);
+    setChord(playing ? null : idx);
+    seek(point);
+  }
   function changeChords(rows) {chordEd.change([...rows].sort((a,b)=>a.start-b.start));}
   function changeChord(idx,fields) {changeChords(chords.map((c,i)=>i===idx?{...c,...fields}:c));}
   function split(idx=index, replacement=false) {
@@ -202,7 +213,7 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
       </div><div className="inline-wrap"><button className="secondary" onClick={()=>setShortcuts(!shortcuts)}><Keyboard size={16}/>{t('快捷键','Shortcuts')}</button>
       {readOnly ? job.url && <a className="icon-button" href={job.url} target="_blank" rel="noopener noreferrer" aria-label={t('打开视频来源','Open video source')}><ExternalLink size={17}/></a> :
         <button className="primary" onClick={()=>setExporting(!exporting)}><Download size={16}/>{t('导出','Export')}<ChevronDown size={14}/></button>}</div></div>
-    {shortcuts&&<div className="help-strip"><kbd>Space</kbd>{t('播放 / 暂停','Play / pause')} · <kbd>← →</kbd>{t('跳转 2 秒','Seek 2 sec')} · <kbd>Shift</kbd>{t('拖选时间轴区间循环','Drag on the timeline to loop')}</div>}
+    {shortcuts&&<div className="help-strip"><kbd>Space</kbd>{t('播放 / 暂停','Play / pause')} · <kbd>← →</kbd>{t('跳转 2 秒','Seek 2 sec')} · <kbd>[ ]</kbd>{t('前后和弦','Adjacent chords')} · <kbd>Shift</kbd>{t('拖选时间轴区间循环','Drag on the timeline to loop')}</div>}
     {exporting&&<ExportBar {...{jobId,t,notify}}/>}
     {job.video_source?.expired && <p className="help-strip">{t('原音频暂存已清理，仍可查看和导出分析。','The temporary source audio expired. Analysis and exports are available.')}</p>}
     {readOnly && !job.detailed && <p className="help-strip">{t('此记录公开了时长、调性和节拍摘要。','This record shares a summary of duration, key and tempo.')}</p>}
@@ -247,6 +258,19 @@ export function Workspace({jobId,t,enharmonic,speed,labelStage,notify,navigate,s
             <button className="icon-button" aria-label={t('缩小时间轴','Zoom out timeline')} onClick={()=>magnify(1/1.7)}><ZoomOut size={17}/></button>
             <button className="icon-button" aria-label={t('放大时间轴','Zoom in timeline')} onClick={()=>magnify(1.7)}><ZoomIn size={17}/></button>
             <button className={'icon-button'+(follow?' on':'')} aria-label={t('跟随播放','Follow playhead')} aria-pressed={follow} onClick={()=>setFollow(!follow)}><Target size={17}/></button></div></div>
+          {chords.length>0 && <div className="chord-nav" role="group" aria-label={t('和弦导航','Chord navigation')}>
+            <button className="icon-button" disabled={index<=0} aria-label={t('上一个和弦','Previous chord')} title={t('上一个和弦 [','Previous chord [')} onClick={()=>selectChord(index-1)}><ChevronLeft size={18}/></button>
+            <div className="neighbors">{chords.slice(neighborhood,neighborhood+5).map((c,i)=>{
+              const n=neighborhood+i;
+              return <button key={n} className="neighbor" aria-current={index===n?'true':undefined}
+                style={{'--hue':chordColor(c)}} title={stamp(c.start)+' · '+spelling(c.chord,enharmonic)}
+                aria-label={t('定位到 ','Seek to ')+stamp(c.start)+' '+spelling(c.chord,enharmonic)}
+                onClick={()=>selectChord(n)}>{spelling(c.chord,enharmonic)}</button>;
+            })}</div>
+            <button className="icon-button" disabled={index>=chords.length-1} aria-label={t('下一个和弦','Next chord')} title={t('下一个和弦 ]','Next chord ]')} onClick={()=>selectChord(index+1)}><ChevronRight size={18}/></button>
+            <button className="review" disabled={!flagged.length} title={t('定位下一个分数低于 0.57 的和弦，曲尾返回开头','Next score below 0.57, wrapping to the first match')}
+              onClick={()=>selectChord(flagged.find(i=>i>index)??flagged[0])}><ListChecks size={16}/>{t('待复核','Review')} {flagged.length}</button>
+          </div>}
           <Timeline start={viewStart} span={span} {...{currentChord,subscribePosition,chords,beats,loop,t}} wave={readOnly?null:wave}
             keys={job.keys ?? empty} sections={job.structure ?? empty}
             selected={index} seek={p=>{seek(p);setChord(null);}} onChord={selectChord} onPreview={timelineAudition?previewChord:undefined}
