@@ -49,3 +49,9 @@ python scripts/acceptance-public.py --target https://chord.inmylirtorikka.space 
 ## 清理旧版镜像
 
 在安装目录运行 `bash scripts/cleanup-old-images.sh` 核对预览，确认后用 `bash scripts/cleanup-old-images.sh --apply`。脚本检查运行中服务的镜像版本，仅处理 ChordLab 后端和前端的旧版本标签，跳过有容器引用的镜像及当前和回滚版本。实际释放量以清理前后的 `df -h .` 为准。
+
+## 从 v0.2.14 升级至 v0.2.15
+
+在 /opt/chordlab 运行已校验的 `bash scripts/release-0.2.15.sh deploy`。脚本仅接受预期旧文件或已安装的新版本。先确认分析队列空闲，备份受影响源码与环境文件到仅管理员可读的 backups/studio-v0215-*，构建后重启 api、worker 和 web。新增媒体策略仅用于本机预听，不需要更改 Tunnel、数据库或 DNS。若报告源码不匹配，先检查本机差异。
+
+紧急回退可运行 `bash scripts/release-0.2.15.sh rollback`。保留 v0.2.14 镜像与该次备份。回退只还原版本和更新过的原文件，新增的未引用前端文件保留，不会回滚用户数据。
