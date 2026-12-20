@@ -34,7 +34,7 @@ npm.cmd --prefix frontend run dev
 - [阶段进度](PROGRESS.md)与[功能清单](TASKS.md)
 - [第三方许可证](docs/LICENSES.md)
 
-## 可选 ChordMini 模型
+## 多窗口融合所需的 BTC-CL 权重
 
 在模型转换环境准备好 PyTorch CPU、PyYAML、ONNX、ONNX Runtime 后，将 [ChordMini](https://github.com/ptnghia-j/ChordMini) 克隆到单独目录并检出提交 `aa6e3a8d7b017f082fd2aaff9329d5c26af49c03`。Windows 在 PowerShell 7 中通过对应虚拟环境的 Python 执行同样的参数。
 
@@ -42,7 +42,7 @@ npm.cmd --prefix frontend run dev
 python scripts/export_chordmini_onnx.py /path/to/ChordMini model-configs --int8
 ```
 
-转换脚本验证上游提交、检查点 SHA-256 和 FP32 数值，再输出 FP32、INT8 两套文件。生产运行时只需挂载对应的 JSON 和 ONNX 文件。标准模式在 BTC 与 BTC-CL INT8 均可用时自动融合推理。工作台仍可指定单独使用时序 BTC，或选择其他已安装的候选引擎。
+转换脚本验证上游提交、检查点 SHA-256 和 FP32 数值，再输出 FP32、INT8 两套文件。生产镜像仅包含 btc-large 与 btc-cl-int8 两组模型及许可证。三种模式默认使用多窗口融合，电子音乐七和弦增强和短属七实验可手动选择。模型不全时前端会提示降级。旧版模型仅用于离线对照。
 
 ## 从视频链接分析
 

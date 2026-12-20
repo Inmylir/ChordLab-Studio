@@ -88,7 +88,7 @@ def test_resolution_needs_audio_evidence_across_keys(root, context):
 def test_short_engine_is_opt_in_and_preserves_original(monkeypatch):
     from app.contracts import Options
 
-    assert Options().engine == "auto"
+    assert Options().engine == "multiview"
     variant = Options(engine="electronic-short").engine
     labels = ["G", "G:7", "C:min", "X", "N"]
     logits = np.full((40, 5), -5., dtype=np.float32)

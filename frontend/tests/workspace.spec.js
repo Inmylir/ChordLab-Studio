@@ -31,6 +31,11 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
       return connect.call(this,node,...ports);
     };
   });
+  if (info.project.name==='Chromium desktop') {
+    await page.addInitScript(()=> {
+      if (!localStorage.getItem('chordlab-engine')) localStorage.setItem('chordlab-engine','chordnet-2e1d-int8');
+    });
+  }
   await page.goto('/');
   await expect(page.getByText('By Inmylir',{exact:true})).toBeVisible();
   await expect(page.getByLabel('密码')).toHaveCount(0);
@@ -39,7 +44,18 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page.getByLabel('和弦识别引擎')).toHaveValue('auto');
+  const selector=page.getByLabel('和弦识别引擎');
+  await expect(selector).toHaveValue('multiview');
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('chordlab-engine'))).toBe('multiview');
+  expect(await selector.locator('option').evaluateAll(items=>items.map(n=>n.value))).toEqual(['multiview','electronic','electronic-short']);
+  if (info.project.name==='Chromium desktop') {
+    await selector.selectOption('electronic-short');
+    await page.getByRole('link',{name:'设置',exact:true}).click();
+    await expect(selector).toHaveValue('electronic-short');
+    await selector.selectOption('multiview');
+    await page.getByRole('link',{name:'工作台',exact:true}).click();
+    await expect(selector).toHaveValue('multiview');
+  }
   await page.screenshot({path:info.outputPath('home.png')});
   const name=info.project.name.replaceAll(' ','-')+'-'+path.basename(sample);
   const mimeType=sample.toLowerCase().endsWith('.flac')?'audio/flac':'audio/wav';
@@ -66,7 +82,7 @@ test('records, edits and shares chord and MIDI analysis from real audio', async 
   const id=new URL(page.url()).hash.split('/')[1];
   if (info.project.name==='Chromium desktop') {
     const job=await (await page.request.get('/api/v1/analysis/'+id)).json();
-    expect(job.options.engine).toBe('auto');
+    expect(job.options.engine).toBe('multiview');
     const caps=await (await page.request.get('/api/v1/system/capabilities')).json();
     if (caps.chord_engines.includes('multiview')) expect(job.models.chord).toBe('btc-ismir19-btc-cl-int8-multiview-v1');
   }

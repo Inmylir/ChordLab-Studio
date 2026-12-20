@@ -17,5 +17,5 @@ RUN if [ "$CHORDLAB_WITH_DEMUCS" = "1" ]; then \
       && pip install --no-cache-dir 'demucs==4.0.1'; \
     fi
 COPY backend/app /srv/backend/app
-COPY model-configs /srv/model-configs
+COPY model-configs/btc-large.* model-configs/btc-cl-int8.* model-configs/*LICENSE.txt /srv/model-configs/
 USER 10001:10001

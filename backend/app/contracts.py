@@ -1,6 +1,8 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .engine_policy import DEFAULT, LEGACY, Engine
 
 
 class Credentials(BaseModel):
@@ -16,9 +18,13 @@ class Registration(Credentials):
 class Options(BaseModel):
     mode: Literal["quick", "standard", "high"] = "standard"
     smooth: bool = True
-    engine: Literal["auto", "classic", "temporal", "fusion", "multiview", "electronic", "electronic-short",
-                    "btc-cl-int8", "chordnet-2e1d-int8", "ensemble"] = "auto"
+    engine: Engine = DEFAULT
     transcribe: bool | None = None
+
+    @field_validator("engine", mode="before")
+    @classmethod
+    def migrate_legacy_engine(cls, value):
+        return DEFAULT if isinstance(value, str) and value in LEGACY else value
 
 
 class Analyze(Options):

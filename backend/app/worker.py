@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from .db import (Audio, DEFAULT_MAX_SECONDS, DEFAULT_QUOTA, Export, Invite, Job, Limit, Login, MediaImport, ROOT, Result,
                  Setting, Upload, User, engine, initialize, limit_value, lock_owner, low_disk, stored_bytes)
 
+from .engine_policy import MODELS, available, current_options
 from .media import claim_import, media_lock, process_import, prune_imports, quota_bytes, refresh_import, storage_used
 
 TIMEOUT = int(os.getenv("CHORDLAB_TASK_TIMEOUT", "1800"))
@@ -25,7 +26,6 @@ LEASE_SECONDS = 60
 LOG = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
 HEARTBEAT = "worker_heartbeat"
-MULTIVIEW_MODEL = "btc-ismir19-btc-cl-int8-multiview-v1"
 
 
 def claim():
@@ -66,7 +66,7 @@ def heartbeat():
 def process_job(job_id, token):
     from .audio import AudioError, decode, peaks, playback, prepare
     from .chords import VERSION, extract, recognize
-    from .btc_onnx import BTC_VERSION, available, load_model, predict
+    from .btc_onnx import BTC_VERSION, load_model, predict
     from .theory import annotate, keys, rhythm, structure
     from .transcription import DECODER_VERSION, MODEL_VERSION, projection, refine_inversions, transcribe
     from .separation import MODEL_ID as SEPARATION_MODEL, PITCHED_STEMS, run as run_separation
@@ -83,7 +83,7 @@ def process_job(job_id, token):
         if not job or job.lease != token:
             return
         audio = db.get(Audio, job.audio_id)
-        audio_id, suffix, owner, options = audio.id, audio.suffix, job.owner, job.options
+        audio_id, suffix, owner, options = audio.id, audio.suffix, job.owner, current_options(job.options)
         setting = db.get(Setting, "duration")
         max_duration = setting.value if setting else DEFAULT_MAX_SECONDS
     source = ROOT / "audio" / audio_id
@@ -101,7 +101,7 @@ def process_job(job_id, token):
                 playable.replace(play)
             waveform = peaks(mono)
             checkpoint("features")
-            features = extract(mono, options["mode"], checkpoint)
+            features = extract(mono, "high" if options["mode"] == "high" else "standard", checkpoint)
             checkpoint("theory")
             whole_key, key_segments = keys(features, duration)
             beat_info = rhythm(features, duration)
@@ -109,38 +109,20 @@ def process_job(job_id, token):
             checkpoint("chords")
             chord_model = VERSION
             model_warnings = []
-            wanted = options.get("engine", "auto")
-            variant = wanted
-            if wanted == "auto":
-                can_fuse = options["mode"] != "quick" and available("btc-large") and available("btc-cl-int8")
-                variant = "multiview" if can_fuse else "temporal"
-            required = {
-                "classic": ("btc-large",),
-                "temporal": ("btc-large",),
-                "fusion": ("btc-large", "btc-cl-int8"),
-                "multiview": ("btc-large", "btc-cl-int8"),
-                "electronic": ("btc-large", "btc-cl-int8"),
-                "electronic-short": ("btc-large", "btc-cl-int8"),
-                "ensemble": ("btc-cl-int8", "chordnet-2e1d-int8"),
-            }.get(variant, (variant,))
-            ready = all(available(name) for name in required)
-            if options["mode"] != "quick" and ready:
+            if available():
+                variant = options["engine"] if available("btc-cl-int8") else "temporal"
+                if variant == "temporal":
+                    model_warnings.append("BTC_MODEL_MISSING")
                 try:
                     chords, raw = predict(mono, duration, features.bass, options["smooth"], checkpoint,
                                           variant=variant, beats=beat_info["beats"], keys=key_segments,
                                           harmonic=options["mode"] == "high", chroma=features.chroma)
                 finally:
                     load_model.cache_clear()
-                versions = {"classic": BTC_VERSION, "temporal": BTC_VERSION + "-temporal",
-                            "fusion": "btc-ismir19-btc-cl-int8-fusion",
-                            "multiview": MULTIVIEW_MODEL,
-                            "electronic": "btc-ismir19-btc-cl-int8-electronic-v1",
-                            "electronic-short": "btc-ismir19-btc-cl-int8-short-rc1"}
-                chord_model = versions.get(variant, "chordmini-" + variant)
+                chord_model = MODELS.get(variant, BTC_VERSION + "-temporal")
             else:
-                chords, raw = recognize(features, duration, options["mode"], options["smooth"])
-                if options["mode"] != "quick":
-                    model_warnings.append("BTC_MODEL_MISSING")
+                chords, raw = recognize(features, duration, "standard", options["smooth"])
+                model_warnings.append("BTC_MODEL_MISSING")
             del features
             gc.collect()
             notes, warnings, midi_state = [], model_warnings, "disabled"

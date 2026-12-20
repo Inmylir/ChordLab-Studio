@@ -84,21 +84,24 @@ export function LocalPreview({file,busy,t,limit}) {
   </div>;
 }
 
-export function ModeSelect({t,mode,caps,engine,setEngine}) {
-  const available=caps?.chord_engines ?? ['auto'];
+const engineChoices=['multiview','electronic','electronic-short'];
+
+export function currentEngine(value, caps) {
+  const available=caps?.chord_engines ?? engineChoices;
+  return engineChoices.includes(value) && available.includes(value) ? value : 'multiview';
+}
+
+export function ModeSelect({t,caps,engine,setEngine}) {
+  const available=engineChoices.filter(key=>!caps || caps.chord_engines?.includes(key));
   const labels={
-    auto:mode==='quick'?t('自动（轻量识别）','Auto (lightweight)'):
-      available.includes('multiview')?t('自动（多窗口融合）','Auto (multi-window fusion)'):t('自动','Auto'),
-    classic:t('原版 BTC','Original BTC'),temporal:t('BTC 时序优化','BTC temporal'),
-    fusion:t('BTC + BTC-CL 融合','BTC + BTC-CL fusion'),
-    multiview:t('多窗口融合（较慢）','Multi-window fusion (slower)'),
+    multiview:t('多窗口融合（默认）','Multi-window fusion (default)'),
     electronic:t('电子音乐 · 七和弦增强','Electronic · Seventh chords'),
-    'electronic-short':t('电子音乐 · 短属七（实验）','Electronic · Short dominant 7ths (experimental)'),
-    ensemble:t('ChordMini 双模型（实验）','ChordMini ensemble (experimental)')
+    'electronic-short':t('电子音乐 · 短属七（实验）','Electronic · Short dominant 7ths (experimental)')
   };
   return <label className="engine-choice">{t('和弦识别引擎','Chord engine')}
-    <select disabled={mode==='quick'} value={mode!=='quick' && available.includes(engine)?engine:'auto'} onChange={e=>setEngine(e.target.value)}>
-      {available.map(key=><option key={key} value={key}>{labels[key]??key}</option>)}
+    <select disabled={!available.length} value={currentEngine(engine,caps)} onChange={e=>setEngine(e.target.value)}>
+      {available.length ? available.map(key=><option key={key} value={key}>{labels[key]}</option>) :
+        <option value="multiview">{t('模型不全，使用备用识别','Limited models · fallback')}</option>}
     </select>
   </label>;
 }

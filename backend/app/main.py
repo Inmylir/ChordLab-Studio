@@ -1,7 +1,6 @@
 from contextlib import asynccontextmanager
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
 import secrets
 import shutil
@@ -28,10 +27,11 @@ from .media_policy import RESERVE_BYTES
 from .separation import MAX_SECONDS as STEM_MAX_SECONDS, available as separation_available
 from .uploads import owned_upload
 from .uploads import router as upload_router
-from .worker import ACTIVE, HEARTBEAT, MULTIVIEW_MODEL, collect_audio, remove_job
+from .engine_policy import DEFAULT, chord_engines, current_options, default_chord_model
+from .worker import ACTIVE, HEARTBEAT, collect_audio, remove_job
 
 API = "/api/v1"
-VERSION = "0.2.15"
+VERSION = "0.2.16"
 ANALYSIS_REVISION = "0.1.4"
 MIDI_ANALYSIS_REVISION = "0.1.5"
 
@@ -223,9 +223,7 @@ def enqueue(db, user, audio_id, filename, size, options, fingerprint, *, publish
 
 def job_options(body, transcribe=None):
     options = {key: getattr(body, key) for key in ("mode", "smooth", "transcribe", "engine")}
-    if options["mode"] == "quick":
-        options["engine"] = "auto"
-    elif options["engine"] not in chord_engines():
+    if options["engine"] != DEFAULT and options["engine"] not in chord_engines():
         fail(422, "CHORD_ENGINE_UNAVAILABLE")
     if transcribe is not None:
         options["transcribe"] = transcribe
@@ -236,8 +234,8 @@ def job_options(body, transcribe=None):
 
 def fingerprint(options):
     revision = MIDI_ANALYSIS_REVISION if options.get("transcribe") else ANALYSIS_REVISION
-    if options.get("engine", "auto") == "auto" and options.get("mode") != "quick":
-        revision += ":" + default_chord_model(chord_engines())
+    options = current_options(options)
+    revision += ":" + default_chord_model(chord_engines())
     return sha256(json.dumps([revision, options], sort_keys=True).encode()).hexdigest()
 
 
@@ -257,7 +255,7 @@ def retry(job_id: str, body: Options | None = None, user=Depends(current), db=De
     job = owned_job(db, job_id, user)
     if job.state in ACTIVE:
         fail(409, "JOB_ACTIVE")
-    options = job_options(body) if body is not None else job.options
+    options = job_options(body) if body is not None else current_options(job.options)
     return enqueue(db, user, job.audio_id, job.filename, job.size, options, fingerprint(options),
                    publish=db.get(PublishedReport, job.id) is not None, reuse=False)
 
@@ -266,7 +264,7 @@ def retry(job_id: str, body: Options | None = None, user=Depends(current), db=De
 def start_transcription(job_id: str, body: TranscriptionRequest | None = None, user=Depends(current), db=Depends(db_session)):
     lock_owner(db, user.id)
     job = owned_job(db, job_id, user)
-    options = dict(job.options, transcribe=True)
+    options = dict(current_options(job.options), transcribe=True)
     options.pop("stem_mode", None)
     if body is not None:
         if body.profile == "general":
@@ -289,7 +287,7 @@ def separate(job_id: str, body: SeparationRequest | None = None, user=Depends(cu
     if duration > STEM_MAX_SECONDS:
         fail(422, "SEPARATION_TOO_LONG")
     mode = body.source if body else "all"
-    options = dict(job.options, transcribe=True, stem_mode=mode)
+    options = dict(current_options(job.options), transcribe=True, stem_mode=mode)
     signature = fingerprint(options)
     existing = db.scalar(select(Job).where(Job.owner == user.id, Job.audio_id == job.audio_id,
                                           Job.fingerprint == signature, Job.cancel.is_(False),
@@ -575,31 +573,6 @@ def health(db=Depends(db_session)):
             "version": VERSION}
 
 
-def chord_engines():
-    folder = Path(os.getenv("CHORDLAB_MODEL_PATH", str(Path(__file__).resolve().parents[2] / "model-configs")))
-    def present(model):
-        return (folder / f"{model}.onnx").is_file() and (folder / f"{model}.json").is_file()
-    engines = ["auto"]
-    if present("btc-large"):
-        engines.extend(("classic", "temporal"))
-    for candidate in ("btc-cl-int8", "chordnet-2e1d-int8"):
-        if present(candidate):
-            engines.append(candidate)
-    if {"temporal", "btc-cl-int8"}.issubset(engines):
-        engines.extend(("fusion", "multiview", "electronic", "electronic-short"))
-    if {"btc-cl-int8", "chordnet-2e1d-int8"}.issubset(engines):
-        engines.append("ensemble")
-    return engines
-
-
-def default_chord_model(engines):
-    if "multiview" in engines:
-        return MULTIVIEW_MODEL
-    if "temporal" in engines:
-        return "btc-large-ismir19-onnx-temporal"
-    return "chordlab-chroma-1.1"
-
-
 @api.get("/system/capabilities")
 def capabilities(db=Depends(db_session)):
     engines = chord_engines()
@@ -607,6 +580,7 @@ def capabilities(db=Depends(db_session)):
     return {"max_bytes": limit_value(db, "upload_bytes", DEFAULT_MAX_BYTES),
             "max_seconds": limit_value(db, "duration", DEFAULT_MAX_SECONDS), "chunk_bytes": CHUNK,
             "modes": ["quick", "standard", "high"], "chord_engine": chord_engine, "chord_engines": engines,
+            "default_chord_engine": DEFAULT if engines else None,
             "midi": "basic-pitch-0.4.0-icassp2022-onnx", "separation": separation_available(),
             "separation_max_seconds": STEM_MAX_SECONDS,
             "video_import": bool(fetch_endpoint()), "video_storage_bytes": quota_bytes(db),

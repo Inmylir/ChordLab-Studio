@@ -28,7 +28,7 @@ function videoError(t, code) {
   return text ? t(...text) : t('无法导入视频。', 'Could not import the video.');
 }
 
-export function VideoImportForm({caps, mode, smooth, navigate, t}) {
+export function VideoImportForm({caps, mode, smooth, engine, navigate, t}) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const blocked = caps?.video_storage_full;
   async function submit(event) {
@@ -41,7 +41,7 @@ export function VideoImportForm({caps, mode, smooth, navigate, t}) {
     setError('');
     setBusy(true);
     try {
-      const result = await api('/video-imports', 'POST', {url, mode, smooth});
+      const result = await api('/video-imports', 'POST', {url, mode, smooth, engine});
       navigate('import/' + result.id);
     } catch (err) {setError(err.message);}
     finally {setBusy(false);}

@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from .auth import current, db_session, fail, rate
 from .contracts import Options
+from .engine_policy import DEFAULT, chord_engines
 from .db import DEFAULT_QUOTA, Job, MediaImport, PublishedReport, PublishedTrack, Result, Upload, limit_value, lock_owner, low_disk, stored_bytes
 from .media import ACTIVE_IMPORT, fetch_endpoint, media_lock, quota_bytes, storage_used
 from .media_policy import AUDIO_LIMIT, RESERVE_BYTES, parse_video
@@ -53,7 +54,9 @@ def queue_video(body: VideoRequest, user=Depends(current), db=Depends(db_session
     if low_disk():
         fail(507, "DISK_LOW")
     options = {k: getattr(body, k) for k in ("mode", "smooth", "transcribe")}
-    options["engine"] = "auto"
+    if body.engine != DEFAULT and body.engine not in chord_engines():
+        fail(422, "CHORD_ENGINE_UNAVAILABLE")
+    options["engine"] = body.engine
     options["publish_details"] = body.publish
     if options["transcribe"] is None:
         options["transcribe"] = body.mode != "quick"

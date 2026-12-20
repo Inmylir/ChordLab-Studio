@@ -121,19 +121,37 @@ def midi_from_response(client, endpoint, options):
     return response.json()["url"]
 
 
-@pytest.mark.parametrize("mode", ["standard", "high"])
+@pytest.mark.parametrize("mode", ["quick", "standard", "high"])
 @pytest.mark.parametrize("transcribe", [True, False])
-def test_auto_cache_tracks_model_availability(monkeypatch, mode, transcribe):
+def test_auto_cache_tracks_model_availability(monkeypatch, tmp_path, mode, transcribe):
     import app.main as main
+    monkeypatch.setenv("CHORDLAB_MODEL_PATH", str(tmp_path))
     opts = dict(engine="auto", mode=mode, transcribe=transcribe, smooth=True)
-    stable = [dict(opts, engine="fusion"), dict(opts, mode="quick")]
-    monkeypatch.setattr(main, "chord_engines", lambda: ["auto", "temporal"])
-    fallback = fingerprint(opts)
-    before = list(map(fingerprint, stable))
-    monkeypatch.setattr(main, "chord_engines", lambda: ["auto", "temporal", "fusion", "multiview"])
-    assert fingerprint(opts) != fallback
-    assert before == list(map(fingerprint, stable))
+    assert main.chord_engines() == []
+    degraded = fingerprint(opts)
+    for ext in ("json", "onnx"):
+        (tmp_path / f"btc-large.{ext}").touch()
+    single = fingerprint(opts)
+    for ext in ("json", "onnx"):
+        (tmp_path / f"btc-cl-int8.{ext}").touch()
+    assert len({degraded, single, fingerprint(opts)}) == 3
+    assert main.chord_engines() == ["multiview", "electronic", "electronic-short"]
     assert main.default_chord_model(main.chord_engines()) == "btc-ismir19-btc-cl-int8-multiview-v1"
+    assert fingerprint(opts) == fingerprint(dict(opts, engine="multiview"))
+    assert fingerprint(opts) != fingerprint(dict(opts, engine="electronic"))
+
+
+def test_retired_engines_are_not_api_choices():
+    from app.contracts import Analyze, Options
+    from app.main import job_options
+    from pydantic import ValidationError
+    schema = Analyze.model_json_schema()["properties"]["engine"]
+    assert schema["enum"] == ["multiview", "electronic", "electronic-short"]
+    assert schema["default"] == "multiview"
+    for old in ("auto", "classic", "temporal", "fusion", "ensemble", "btc-cl-int8", "chordnet-2e1d-int8"):
+        assert job_options(Options(engine=old))["engine"] == "multiview"
+    with pytest.raises(ValidationError):
+        Options(engine="unrecognized")
 
 
 def test_analysis_real_dsp_and_access(client, samples):
@@ -226,10 +244,20 @@ def test_piano_transcription_profile(client, samples):
     assert task == job["id"]
     process_job(task, token)
 
+    quick = client.get(f"{API}/analysis/{task}").json()
+    assert quick["options"]["engine"] == "multiview"
+    assert quick["midi_state"] == "disabled"
+    caps = client.get(API+"/system/capabilities").json()
+    assert quick["models"]["chord"] == caps["chord_engine"]
+    with Session(engine) as db:
+        old = db.get(Job, task)
+        old.options = dict(old.options, engine="classic")
+        db.commit()
     path = f"{API}/analysis/{task}/transcribe"
     assert client.post(path, json={"profile": "unknown"}).status_code == 422
     response = client.post(path, json={"profile": "piano"})
     assert response.status_code == 202, response.text
+    assert response.json()["options"]["engine"] == "multiview"
     piano_job, token = claim()
     assert piano_job == response.json()["id"] and piano_job != task
     process_job(piano_job, token)
@@ -240,6 +268,10 @@ def test_piano_transcription_profile(client, samples):
     assert summary["midi_state"] == "completed"
     midi_from_response(client, endpoint, {"midi": "transcription"})
     assert client.post(path, json={"profile": "piano"}).json()["cached"] is True
+    retry = client.post(f"{API}/analysis/{task}/retry").json()
+    assert retry["options"]["engine"] == "multiview"
+    assert client.get(f"{API}/analysis/{task}").json()["options"]["engine"] == "classic"
+    assert client.post(f"{API}/analysis/{retry['id']}/cancel").is_success
 
 
 def test_csrf_and_stale_job(client, samples):

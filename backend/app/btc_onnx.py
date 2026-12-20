@@ -4,7 +4,6 @@ from hashlib import sha256
 from itertools import groupby
 import json
 import os
-from pathlib import Path
 
 import librosa
 import numpy as np
@@ -12,6 +11,7 @@ from scipy.special import logsumexp, softmax
 import soundfile as sf
 
 from .audio import RATE
+from .engine_policy import DEFAULT, available, model_root
 from .chord_symbols import FLATS, NAMES, QUALITIES, parse
 from .chords import STEP
 from .chord_postprocess import blend, overlap_logits, refine_sevenths, temporal_path
@@ -23,16 +23,6 @@ FEATURE_HOP = 2048
 FEATURE_STEP = FEATURE_HOP / RATE
 SUFFIXES = {v[2]: key for key, v in QUALITIES.items()}
 SUFFIXES["minmaj7"] = "mMaj7"
-
-
-def model_root():
-    default = Path(__file__).resolve().parents[2] / "model-configs"
-    return Path(os.getenv("CHORDLAB_MODEL_PATH", str(default)))
-
-
-def available(name="btc-large"):
-    root = model_root()
-    return (root / f"{name}.onnx").is_file() and (root / f"{name}.json").is_file()
 
 
 @lru_cache(maxsize=1)
@@ -138,7 +128,7 @@ def canonical_labels(labels):
     return [label if label in {"N", "X"} else display(label) for label in labels]
 
 
-def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, variant="classic",
+def predict(path, duration, bass=None, smooth=True, checkpoint=lambda: None, variant=DEFAULT,
             beats=(), keys=(), harmonic=False, chroma=None):
     if variant == "classic":
         matrix, labels = logits(path, checkpoint)

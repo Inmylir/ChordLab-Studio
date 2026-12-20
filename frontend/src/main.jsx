@@ -7,7 +7,7 @@ import {Workspace} from './workspace';
 import {PublicAnalysis, RecentMusic} from './public';
 import {VideoImportForm, VideoImportStatus} from './video';
 import credits from './voicing/credits.txt?url&no-inline';
-import {DropMark, Help, LocalPreview, ModeSelect, SearchBox, useSearchTerm} from './studio-tools';
+import {currentEngine, DropMark, Help, LocalPreview, ModeSelect, SearchBox, useSearchTerm} from './studio-tools';
 import './styles.css';
 import './studio.css';
 
@@ -27,6 +27,7 @@ const messages = {
   AUDIO_DECODE_FAILED: ['无法解码该音频。', 'The audio could not be decoded.'],
   NCM_INVALID: ['NCM 容器损坏或不完整。', 'The NCM container is damaged or incomplete.'],
   NCM_AUDIO_UNSUPPORTED: ['无法识别 NCM 内的 FLAC 或 MP3 音轨。', 'No recognizable FLAC or MP3 audio was found in the NCM file.'],
+  CHORD_ENGINE_UNAVAILABLE: ['所选引擎暂不可用，请切回多窗口融合。','Engine unavailable. Select multi-window fusion.'],
   PLAYBACK_FAILED: ['无法播放原曲。请刷新页面重试，或切换到 MIDI 试听。','Could not play audio. Refresh the page or switch to MIDI playback.'],
   AUDIO_TOO_LONG: ['音频超过时长限制。', 'The audio exceeds the duration limit.'],
   VIDEO_AUDIO_EXPIRED: ['服务器暂存音频已过期。请重新提交原链接。', 'The cached source audio expired. Resubmit the original link.'],
@@ -55,7 +56,7 @@ const messages = {
 };
 
 const modes = [
-  {id: 'quick', Icon: Zap, title: ['快速', 'Quick'], desc: ['和弦、调性与节拍', 'Chords, key and beat']},
+  {id: 'quick', Icon: Zap, title: ['快速', 'Quick'], desc: ['和弦、调性与节拍，不转录 MIDI', 'Chords, key and beat without MIDI']},
   {id: 'standard', Icon: AudioLines, title: ['标准', 'Standard'], desc: ['完整分析与复调转录', 'Full analysis and polyphonic MIDI']},
   {id: 'high', Icon: Layers3, title: ['高精度', 'High detail'], desc: ['和声预处理与低音辅助', 'Harmonic processing and bass cues']},
 ];
@@ -75,7 +76,7 @@ function App() {
   const [mode, setMode] = useState(() => localStorage.getItem('chordlab-mode') || 'standard');
   const [enharmonic, setEnharmonic] = useState(() => localStorage.getItem('chordlab-spelling') || 'sharp');
   const [speed, setSpeed] = useState(() => Number(localStorage.getItem('chordlab-speed') || 1));
-  const [engine, setEngine] = useState(() => localStorage.getItem('chordlab-engine') || 'auto');
+  const [engine, setEngine] = useState(() => currentEngine(localStorage.getItem('chordlab-engine')));
   const [smooth, setSmooth] = useState(() => localStorage.getItem('chordlab-smooth') !== 'off');
   const [caps, setCaps] = useState(null);
   const [health, setHealth] = useState(null);
@@ -175,7 +176,7 @@ function App() {
     try {
       await prepareUpload(active.signal);
       const uploadId = await uploadFile(file, active.signal, setProgress, setUploadedId);
-      const job = await api('/analysis', 'POST', {upload_id: uploadId, mode, smooth, engine: caps?.chord_engines?.includes(engine) ? engine : 'auto'}, active.signal);
+      const job = await api('/analysis', 'POST', {upload_id: uploadId, mode, smooth, engine: currentEngine(engine,caps)}, active.signal);
       setFile(null);
       setUploadedId(null);
       setProgress(null);
@@ -296,7 +297,7 @@ function App() {
           <div className="settings-grid">
             <section className="panel settings-panel"><h2><SlidersHorizontal size={19}/>{t('分析首选项','Analysis preferences')}</h2>
               <label>{t('默认分析模式','Default mode')}<select value={mode} onChange={e => setMode(e.target.value)}>{modes.map(m => <option key={m.id} value={m.id}>{m.title[lang]}</option>)}</select></label>
-              <ModeSelect {...{t,mode,caps,engine,setEngine}}/>
+              <ModeSelect {...{t,caps,engine,setEngine}}/>
               <label className="check-label"><input type="checkbox" checked={smooth} onChange={e => setSmooth(e.target.checked)}/>{t('启用和弦时序平滑','Smooth chord boundaries')}</label>
               <label>{t('升降号偏好','Accidental spelling')}<select value={enharmonic} onChange={e => setEnharmonic(e.target.value)}><option value="sharp">♯</option><option value="flat">♭</option></select></label>
               <label>{t('默认播放速度','Default speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,2].map(v => <option key={v}>{v}</option>)}</select></label>
@@ -373,11 +374,11 @@ function App() {
                   <span className="mode-icon"><Icon size={19}/></span><span className="mode-text"><strong>{title[lang]}</strong><small>{desc[lang]}</small></span><span className="mode-radio"/>
                 </button>)}
               </div>
-              <ModeSelect {...{t,mode,caps,engine,setEngine}}/>
+              <ModeSelect {...{t,caps,engine,setEngine}}/>
               <p className="private-note"><ShieldCheck size={15}/>{!user || user.guest ? t('访客项目保留 24 小时，请及时导出。','Guest analyses are available in this browser for 24 hours.') : t('音频在自己的服务器上处理。','Audio is processed on your server.')}</p>
             </section>
           </div>}
-          {!historyPage && user && !user.guest && <VideoImportForm {...{caps,mode,smooth,navigate,t}}/>}
+          {!historyPage && user && !user.guest && <VideoImportForm engine={currentEngine(engine,caps)} {...{caps,mode,smooth,navigate,t}}/>}
           <div className={historyPage?'records':'records split-records'}>
           <section className="history" aria-label={t('分析记录','Analysis history')}>
             <div className="section-head"><h2><History size={20}/>{historyPage ? t('分析历史','Analysis history') : t('最近分析','Recent analyses')}</h2>
