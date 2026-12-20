@@ -11,7 +11,65 @@ files=(backend/app/main.py backend/app/media_api.py deployment/nginx/default.con
 assets=(frontend/src/studio-tools.jsx frontend/src/studio.css)
 mkdir -p backups
 exec 9>backups/release.lock
-flock -n 9 || { echo "Another release is running" >&2; exit 1; }
+# Recovery is opt-in. The operator supplies the exact process chain from
+# /proc after checking the old version is back online. Never unlink a lock.
+holds_lock() {
+  local fd
+  for fd in /proc/"$1"/fd/*; do
+    if [[ $fd -ef backups/release.lock ]]; then return 0; fi
+  done
+  return 1
+}
+
+recover_client() {
+  local parent=$1 cli=$2 plugin=$3 p svc expected line
+  for p in "$parent" "$cli" "$plugin"; do
+    [[ $p =~ ^[1-9][0-9]+$ ]] || return 1
+    [[ /proc/$p/cwd -ef . ]]
+    holds_lock "$p" || return 1
+  done
+  [[ $(ps -o ppid= -p "$parent" | tr -d ' ') == 1 ]]
+  [[ $(ps -o ppid= -p "$cli" | tr -d ' ') == "$parent" ]]
+  [[ $(ps -o ppid= -p "$plugin" | tr -d ' ') == "$cli" ]]
+  [[ $(cat "/proc/$plugin/comm") == docker-compose ]]
+  [[ $(ps -o etimes= -p "$plugin") -ge 180 ]]
+  [[ $(tr '\0' ' ' < "/proc/$parent/cmdline") == "bash scripts/release-0.2.15.sh deploy " ]]
+  line=$(tr '\0' ' ' < "/proc/$cli/cmdline")
+  case "$line" in
+    "docker compose up -d --no-deps --no-build api worker " | \
+    "docker compose up -d --no-deps --no-build --force-recreate web " | \
+    "docker compose up -d --no-deps --no-build --wait --wait-timeout 150 api worker web " | \
+    "docker compose exec -T web wget -qO- http://127.0.0.1:8080/api/v1/system/capabilities " |     "docker compose ps " | "docker compose -f /opt/chordlab/docker-compose.yml ps ") ;;
+    *) echo "Unrecognized Compose invocation. Leaving it alone." >&2; return 1;;
+  esac
+  grep -Fxq "CHORDLAB_TAG=$old" .env
+  for svc in api worker web; do
+    expected="chordlab-backend:$old"
+    if [[ $svc == web ]]; then expected="chordlab-web:$old"; fi
+    [[ $(timeout 10 docker inspect --format '{{.Config.Image}} {{.State.Health.Status}}' "chordlab-$svc-1") == "$expected healthy" ]]
+  done
+  holds_lock "$plugin"
+  [[ $(cat "/proc/$plugin/comm") == docker-compose ]]
+  echo "Interrupting orphaned release client $plugin only"
+  kill -TERM "$plugin"
+  if ! flock -w 20 9; then
+    echo "Lock still held. No deployment attempted." >&2
+    return 1
+  fi
+}
+
+if [[ ${1:-} == resume && $# == 4 ]]; then
+  if ! flock -n 9; then
+    echo "Checking orphaned client identifiers and rollback health"
+    trap 'echo "Recovery guard failed on line $LINENO" >&2' ERR
+    set -E
+    recover_client "$2" "$3" "$4"
+    trap - ERR
+  fi
+  set -- deploy
+else
+  flock -n 9 || { echo "Another release is running" >&2; exit 1; }
+fi
 work=$(mktemp -d backups/studio-v0215-XXXXXX)
 echo "Release directory: $work"
 mkdir "$work/next" "$work/previous"
@@ -52,7 +110,7 @@ verify() {
 }
 
 idle() {
-  docker compose exec -T api python -c '
+  timeout -k 5 35 docker compose exec -T api python -c '
 from app.db import Job, engine, Session, select
 with Session(engine) as db:
     if db.scalar(select(Job.id).where(Job.state.in_(["queued", "running"])).limit(1)):
@@ -60,20 +118,24 @@ with Session(engine) as db:
 }
 
 activate() {
-  docker compose up -d --no-deps --no-build api worker
-  docker compose up -d --no-deps --no-build --force-recreate web
-  docker compose up -d --no-deps --no-build --wait --wait-timeout 150 api worker web
+  local svc
+  for svc in worker api web; do
+    echo "Activating $svc"
+    timeout -k 10 95 docker compose --progress plain up -d --no-deps --no-build --force-recreate "$svc"
+  done
+  echo "Waiting for service health"
+  timeout -k 10 165 docker compose --progress plain up -d --no-deps --no-build --wait --wait-timeout 150 api worker web
 }
 
 check_release() {
   local health caps
-  health=$(bash scripts/healthcheck.sh)
+  health=$(timeout -k 5 40 bash scripts/healthcheck.sh)
   echo "$health"
   grep -Fq "\"version\":\"${1#v}\"" <<< "$health"
-  caps=$(docker compose exec -T web wget -qO- http://127.0.0.1:8080/api/v1/system/capabilities)
+  caps=$(timeout -k 5 35 docker compose exec -T web wget -qO- http://127.0.0.1:8080/api/v1/system/capabilities)
   if [[ $1 == "$new" ]]; then
     grep -Fq '"chord_engine":"btc-ismir19-btc-cl-int8-multiview-v1"' <<< "$caps"
-    docker compose exec -T web sh -c '
+    timeout -k 5 35 docker compose exec -T web sh -c '
       cd /usr/share/nginx/html/assets &&
       grep -q "Chord navigation" index-*.js &&
       grep -q "Search public tracks" index-*.js &&
@@ -123,8 +185,9 @@ chown --reference=.env "$work/tagged"
 
 switched=0
 restore() {
+  local failed_line=$1
   trap - EXIT INT TERM HUP
-  echo "Release failed, restoring $from" >&2
+  echo "Release failed at line $failed_line, restoring $from" >&2
   for file in "${files[@]}"; do cp -p "$work/previous/$file" "$file"; done
   if (( switched )); then
     cp -p "$work/previous/.env" .env
@@ -133,7 +196,7 @@ restore() {
   fi
   exit 1
 }
-trap restore EXIT
+trap 'restore "$LINENO"' EXIT
 trap 'exit 1' INT TERM HUP
 for file in "${files[@]}"; do install -m 0644 "$work/next/$file" "$file"; done
 if [[ $mode == deploy ]]; then
@@ -144,7 +207,7 @@ if [[ $mode == deploy ]]; then
       install -D -m 0644 "$work/next/$file" "$file"
     fi
   done
-  CHORDLAB_TAG="$new" docker compose --progress plain build api web
+  CHORDLAB_TAG="$new" timeout -k 10 480 docker compose --progress plain build api web
   docker run --rm --network none --memory=420m --cpus=1 -e CHORDLAB_DATA=/data -e CHORDLAB_MODEL_PATH=/srv/model-configs \
     --entrypoint python "chordlab-backend:$new" -c 'from app.main import VERSION, chord_engines; from app.btc_onnx import load_model; assert VERSION=="0.2.15" and "multiview" in chord_engines(); load_model("btc-large"); load_model.cache_clear(); load_model("btc-cl-int8")'
 fi
