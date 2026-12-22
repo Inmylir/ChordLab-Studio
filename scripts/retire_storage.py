@@ -208,6 +208,7 @@ def project_records(rows):
         "CHORDLAB_WITH_DEMUCS",
     )
     known = set()
+    npm_outputs = set()
     for key, row in rows.items():
         desc = " ".join(row["Description"].split())
         if any(signal in desc for signal in markers) or re.search(
@@ -226,13 +227,19 @@ def project_records(rows):
                 for parent in parents:
                     if "npm ci --no-audit --no-fund" in rows.get(parent, {}).get("Description", ""):
                         known.add(parent)
+                        for grand in rows[parent].get("Parents") or []:
+                            if "COPY frontend/package.json frontend/package-lock.json ./" in rows.get(grand, {}).get("Description", ""):
+                                known.add(grand)
+            if ("npm run build" in desc and any(
+                    p in known and "COPY frontend/src ./src" in rows[p]["Description"] for p in parents)):
+                npm_outputs.add(key)
             if (any(parent in known for parent in parents) and any(x in desc for x in (
                     "COPY frontend/src ./src", "npm run build", "pip install --no-cache-dir -r /tmp/requirements-media.txt",
                     "RUN install -d -o 10002 -g 10002 /scratch"))):
                 known.add(key)
     return {key for key in known if re.fullmatch("[a-z0-9]{20,40}", key)
             and rows[key]["Type"] == "regular" and rows[key]["Reclaimable"] is True
-            and rows[key]["Mutable"] is False and rows[key]["Shared"] is False}
+            and (rows[key]["Mutable"] is False or key in npm_outputs) and rows[key]["Shared"] is False}
 
 
 def clean_cache(apply):
@@ -249,18 +256,34 @@ def clean_cache(apply):
     print("Other cache groups", dict(other))
     if not apply or not keys:
         return
-    # The exact same selector must work in du before allowing a prune.
-    filters = ["--filter", "id~=^(" + "|".join(sorted(keys)) + ")$"]
+    # Only remove leaves of the audited dependency graph. A shared, unknown or
+    # busy child pins all of its ancestors, even if Buildx reports them unused.
     require(not cache_rows("--filter", "id=chordlabnosuchcacheentry"), "Cache filter ignored")
-    selected = cache_rows(*filters)
-    require(set(selected) == keys and all(
-        x["Shared"] is False and x["Reclaimable"] is True and x["Mutable"] is False
-        for x in selected.values()), "Unexpected cache selection")
-    report = run("docker", "buildx", "prune", "--builder", "default", "--force", *filters)
-    print("Cache result", report.splitlines()[-1] if report else "empty")
-    remaining = set(cache_rows()) & keys
-    print("Remaining selected records", len(remaining))
-    require(not remaining, "Cache still referenced, no broad cleanup attempted")
+    original = set(keys)
+    for _ in range(12):
+        parents = {key for row in rows.values() for key in row.get("Parents") or []}
+        leaves = keys - parents
+        if not leaves:
+            break
+        filters = ["--filter", "id~=^(" + "|".join(sorted(leaves)) + ")$"]
+        selected = cache_rows(*filters)
+        require(set(selected) == leaves and all(
+            x["Shared"] is False and x["Reclaimable"] is True and x["Type"] == "regular"
+            and x["Mutable"] == rows[key]["Mutable"] and x["Description"] == rows[key]["Description"]
+            for key, x in selected.items()), "Unexpected cache selection")
+        report = run("docker", "buildx", "prune", "--builder", "default", "--force", *filters)
+        print("Cache result", len(leaves), report.splitlines()[-1] if report else "empty")
+        rows = cache_rows()
+        if leaves.issubset(rows):
+            print("Docker retained the selected records")
+            break
+        keys = {key for key in original if key in rows and not rows[key]["Shared"]
+                and rows[key]["Reclaimable"] and rows[key]["Type"] == "regular"}
+    print("Removed", len(original - set(rows)), "retained", len(original & set(rows)))
+    if original & set(rows):
+        print("Remaining dependents", Counter(
+            (row["Type"], row["Shared"], row["Reclaimable"])
+            for row in rows.values() if original.intersection(row.get("Parents") or [])))
 
 
 def retire(args):

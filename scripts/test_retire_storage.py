@@ -117,3 +117,20 @@ def test_cache_targeting(tmp_path, monkeypatch):
     monkeypatch.setattr(task, "run", docker)
     task.clean_cache(True)
     assert list(records) == ["z" * 25]
+
+
+def test_only_known_npm_ancestry(monkeypatch):
+    stages = ("COPY frontend/package.json frontend/package-lock.json ./", "npm ci --no-audit --no-fund",
+              "COPY frontend/index.html frontend/vite.config.js ./", "COPY frontend/src ./src",
+              "mount / from exec /bin/sh -c npm run build")
+    rows = {str(i)*25: dict(Description=stage, Mutable=i == 4, Shared=False,
+                            Parents=[str(i-1)*25] if i else [], Type="regular", Reclaimable=True)
+            for i, stage in enumerate(stages)}
+    keys = set(rows)
+    rows["x"*25] = dict(rows["4"*25], Parents=[])
+    assert task.project_records(rows) == keys
+    rows["4"*25]["Reclaimable"] = False
+    assert "4"*25 not in task.project_records(rows)
+    monkeypatch.setattr(task, "cache_rows", lambda *args: {} if args else rows)
+    monkeypatch.setattr(task, "run", lambda *args: pytest.fail("in-use descendant"))
+    task.clean_cache(True)
