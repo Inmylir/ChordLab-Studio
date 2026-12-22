@@ -1,5 +1,6 @@
 """One-off v0.2.16 maintenance. Requires a separately downloaded and verified recovery release."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -189,6 +190,8 @@ def images(apply):
 
 def cache_rows(*filters):
     data = run("docker", "buildx", "du", "--builder", "default", "--format", "{{json .}}", *filters)
+    if data in ("", "[]") or re.fullmatch(r"Total:\s+0B", data):
+        return {}
     return {entry["ID"]: entry for entry in map(json.loads, data.splitlines())}
 
 
@@ -220,8 +223,11 @@ def project_records(rows):
                     any("COPY frontend/package.json frontend/package-lock.json ./" in rows.get(grand, {}).get(
                         "Description", "") for parent in parents for grand in rows.get(parent, {}).get("Parents") or [])):
                 known.add(key)
+                for parent in parents:
+                    if "npm ci --no-audit --no-fund" in rows.get(parent, {}).get("Description", ""):
+                        known.add(parent)
             if (any(parent in known for parent in parents) and any(x in desc for x in (
-                    "COPY frontend/src ./src", "RUN npm run build", "RUN pip install --no-cache-dir -r /tmp/requirements-media.txt",
+                    "COPY frontend/src ./src", "npm run build", "pip install --no-cache-dir -r /tmp/requirements-media.txt",
                     "RUN install -d -o 10002 -g 10002 /scratch"))):
                 known.add(key)
     return {key for key in known if re.fullmatch("[a-z0-9]{20,40}", key)
@@ -233,12 +239,14 @@ def clean_cache(apply):
     rows = cache_rows()
     keys = project_records(rows)
     print("Project cache records", len(keys), "of", len(rows))
+    other = Counter()
     for key, row in rows.items():
-        if key not in keys and int(row["Size"]) > 90000000 and row["Reclaimable"] and not row["Shared"]:
+        if key not in keys and row["Reclaimable"] and not row["Shared"]:
             desc = row["Description"]
             label = next((s for s in ("npm", "ffmpeg", "pip install", "torch", "COPY backend/", "model-configs",
                                        "apt-get", "demucs", "node", "python", "nginx") if s in desc), "unknown")
-            print("Other cache", row["Type"], label, row["Size"], "mutable", row["Mutable"])
+            other[(row["Type"], label, row["Mutable"])] += 1
+    print("Other cache groups", dict(other))
     if not apply or not keys:
         return
     # The exact same selector must work in du before allowing a prune.
@@ -250,7 +258,9 @@ def clean_cache(apply):
         for x in selected.values()), "Unexpected cache selection")
     report = run("docker", "buildx", "prune", "--builder", "default", "--force", *filters)
     print("Cache result", report.splitlines()[-1] if report else "empty")
-    print("Remaining selected records", len(set(cache_rows()) & keys))
+    remaining = set(cache_rows()) & keys
+    print("Remaining selected records", len(remaining))
+    require(not remaining, "Cache still referenced, no broad cleanup attempted")
 
 
 def retire(args):
@@ -306,11 +316,53 @@ def retire(args):
     print("Maintenance OK" if args.apply else "Preview only")
 
 
+# Audited load tests and playback fixtures, not application storage.
+FIXTURES = {
+    "chordlab-video-check.mp4": 48230375, "guitar-180.flac": 6192478,
+    "guitar-180.mp4": 6467553, "guitarset.wav": 2822444,
+    "guitar-1800.flac": 61885935, "guitar-300.flac": 10302441,
+}
+
+
+def test_media_files():
+    base = Path("checks")
+    if not directory(base):
+        return []
+    return [base / name for name, size in FIXTURES.items()
+            if regular(base / name) and (base / name).stat().st_size == size]
+
+
+def cache_only(apply):
+    ids = preflight()
+    before = shutil.disk_usage(".").free
+    try:
+        samples = test_media_files()
+        print("Temporary test media", len(samples), "apply", apply)
+        if apply:
+            for sample in samples:
+                sample.unlink()
+        clean_cache(apply)
+    finally:
+        require(ids == preflight(), "Container identity changed")
+        print("Unchanged services", len(ids), "free space delta in bytes", shutil.disk_usage(".").free - before)
+        print(run("df", "-h", "."))
+        print(run("du", "-sh", "backups", "checks"))
+        print(run("docker", "system", "df"))
+        print(run("curl", "-fsS", "--max-time", "10", "http://127.0.0.1:8766/api/v1/system/health"))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("stamp")
-    parser.add_argument("verified_sha")
-    parser.add_argument("cms_sha")
+    parser.add_argument("--cache-only", action="store_true")
+    parser.add_argument("stamp", nargs="?")
+    parser.add_argument("verified_sha", nargs="?")
+    parser.add_argument("cms_sha", nargs="?")
     parser.add_argument("--apply", action="store_true")
     with locked():
-        retire(parser.parse_args())
+        args = parser.parse_args()
+        if args.cache_only:
+            cache_only(args.apply)
+        elif args.stamp and args.verified_sha and args.cms_sha:
+            retire(args)
+        else:
+            parser.error("Specify --cache-only or all three verified snapshot values")

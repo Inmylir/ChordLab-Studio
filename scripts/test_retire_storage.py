@@ -90,3 +90,30 @@ def test_verified_release_required(tmp_path, monkeypatch):
     assert not current.exists() and not (task.BACKUPS / task.STALE[0]).exists()
     assert (task.BACKUPS / task.KEEP / "storage.tgz").is_file()
     assert (root / "audio/a").read_bytes() == b"abc"
+
+
+def test_cache_targeting(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    task.Path("checks").mkdir()
+    task.Path("checks/guitar-180.flac").write_text("different recording")
+    assert task.test_media_files() == []
+    key = "x" * 25
+    records = {key: dict(Description="mount / from exec pip install /tmp/requirements-runtime-model.txt",
+                         Reclaimable=True, Size="1.023GB", Type="regular", Mutable=False, Shared=False),
+               "z" * 25: dict(Description="other", Reclaimable=True, Size="32.5kB",
+                             Type="regular", Mutable=False, Shared=False)}
+    def docker(*args):
+        assert args[:2] == ("docker", "buildx")
+        if args[-1] == "id=chordlabnosuchcacheentry":
+            return ""
+        if args[-1].startswith("id~="):
+            assert args[-1] == "id~=^(" + key + ")$"
+            if args[2] == "prune":
+                del records[key]
+                return "Total: 1.023GB"
+            return task.json.dumps(dict(records[key], ID=key))
+        assert args[2] == "du"
+        return "\n".join(task.json.dumps(dict(row, ID=k)) for k, row in records.items())
+    monkeypatch.setattr(task, "run", docker)
+    task.clean_cache(True)
+    assert list(records) == ["z" * 25]
